@@ -18,6 +18,8 @@ COPY package.json bun.lock ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/admin/package.json apps/admin/package.json
+COPY packages/ade-blueprints/package.json packages/ade-blueprints/package.json
+COPY packages/ade-protocol/package.json packages/ade-protocol/package.json
 COPY packages/auth-client/package.json packages/auth-client/package.json
 COPY packages/auth-core/package.json packages/auth-core/package.json
 COPY packages/auth-shared/package.json packages/auth-shared/package.json
@@ -28,7 +30,7 @@ COPY packages/module-contracts/package.json packages/module-contracts/package.js
 COPY packages/payments-core/package.json packages/payments-core/package.json
 COPY packages/platform-db/package.json packages/platform-db/package.json
 
-RUN --mount=type=cache,id=bun-install-cache,target=/root/.bun/install/cache,sharing=locked bun install --frozen-lockfile --filter @apps/web --filter @apps/admin --linker=hoisted
+RUN bun install --frozen-lockfile --filter @apps/web --filter @apps/admin --linker=hoisted
 
 FROM dependencies AS build
 
