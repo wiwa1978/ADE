@@ -1,0 +1,55 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { strict as assert } from "node:assert";
+import postgres from "postgres";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { requireTestDatabaseUrl } from "../apps/api/tests/support/database";
+import { migrateJobQueue } from "./migrate-job-queue";
+
+const url = new URL(requireTestDatabaseUrl());
+if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) throw new Error("Use a disposable local test database");
+const root = fileURLToPath(new URL("..", import.meta.url));
+const migrations = join(root, "packages/platform-db/drizzle");
+const journal = JSON.parse(readFileSync(join(migrations, "meta/_journal.json"), "utf8"));
+const temporary = mkdtempSync(join(tmpdir(), "saas-upgrade-migrations-"));
+const databaseName = `backport_${crypto.randomUUID().replaceAll("-", "")}_test`;
+const control = postgres(url.toString(), { max: 1 });
+url.pathname = `/${databaseName}`;
+const client = postgres(url.toString(), { max: 1 });
+let created = false;
+try {
+  await control`create database ${control(databaseName)}`;
+  created = true;
+  cpSync(migrations, temporary, { recursive: true });
+  writeFileSync(join(temporary, "meta/_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, 26) }));
+  await migrate(drizzle(client), { migrationsFolder: temporary, migrationsSchema: "public" });
+  const userId = crypto.randomUUID();
+  await client`insert into "user" (id, name, email, email_verified) values (${userId}, 'Existing customer', ${`${userId}@example.test`}, true)`;
+  await client`insert into user_credits (user_id, balance) values (${userId}, 23)`;
+  const before = await client`select * from __drizzle_migrations order by created_at`;
+  await migrate(drizzle(client), { migrationsFolder: migrations, migrationsSchema: "public" });
+  await migrateJobQueue(url.toString());
+  const after = await client`select * from __drizzle_migrations order by created_at`;
+  assert.deepEqual(after.slice(0, before.length), Array.from(before));
+  assert.equal(after.length, journal.entries.length);
+  const [account] = await client`select name, full_product_access from "user" where id = ${userId}`;
+  assert.equal(account!.name, "Existing customer");
+  assert.equal(account!.full_product_access, false);
+  const [wallet] = await client`select balance from user_credits where user_id = ${userId}`;
+  assert.equal(Number(wallet!.balance), 23);
+  const tables = await client`select table_name from information_schema.tables where table_schema = 'public'`;
+  assert(!tables.some(table => /^(wi_|certdrill_)/.test(table.table_name)));
+  await migrate(drizzle(client), { migrationsFolder: migrations, migrationsSchema: "public" });
+  await migrateJobQueue(url.toString());
+  assert.equal((await client`select version from pgboss.version`).length, 1);
+  assert.equal((await client`select * from __drizzle_migrations`).length, after.length);
+  console.log(`Existing 26-migration boilerplate upgraded to ${after.length} migrations; customer, credit balance, historical receipts and repeat migration preserved.`);
+} finally {
+  await client.end();
+  if (created) await control`drop database ${control(databaseName)} with (force)`;
+  await control.end();
+  rmSync(temporary, { recursive: true, force: true });
+}

@@ -1,0 +1,153 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8787"
+    environment: &api-environment
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+      NODE_USE_ENV_PROXY: ${NODE_USE_ENV_PROXY:-0}
+      NODE_ENV: ${NODE_ENV:-production}
+      APP_DEPLOYMENT_ENVIRONMENT: development
+      PORT: "8787"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL}
+      APP_URL: ${APP_URL}
+      API_URL: ${API_URL}
+      ADMIN_APP_URL: ${ADMIN_APP_URL}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      BETTER_AUTH_ALLOWED_ORIGINS: ${BETTER_AUTH_ALLOWED_ORIGINS}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-api-dev}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-mobile-clients}
+      ADMIN_ALLOWLIST: ${ADMIN_ALLOWLIST}
+      ADMIN_SECRET: ${ADMIN_SECRET}
+      ADMIN_PORTAL_TOTP_REQUIRED: "false"
+      BILLING_RECONCILIATION_SECRET: ${BILLING_RECONCILIATION_SECRET}
+      DODO_PAYMENTS_API_KEY: ${DODO_PAYMENTS_API_KEY:-}
+      DODO_PAYMENTS_WEBHOOK_SECRET: ${DODO_PAYMENTS_WEBHOOK_SECRET:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_BASE_URL: ${RESEND_BASE_URL:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      PRIVACY_EXPORT_STORAGE_PROVIDER: ${PRIVACY_EXPORT_STORAGE_PROVIDER:-azure}
+      S3_PRIVACY_EXPORT_BUCKET: ${S3_PRIVACY_EXPORT_BUCKET:-}
+      S3_PRIVACY_EXPORT_REGION: ${S3_PRIVACY_EXPORT_REGION:-}
+      S3_PRIVACY_EXPORT_ENDPOINT: ${S3_PRIVACY_EXPORT_ENDPOINT:-}
+      S3_PRIVACY_EXPORT_FORCE_PATH_STYLE: ${S3_PRIVACY_EXPORT_FORCE_PATH_STYLE:-false}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      AZURE_STORAGE_ACCOUNT_URL: ${AZURE_STORAGE_ACCOUNT_URL:-}
+      AZURE_STORAGE_MANAGED_IDENTITY_CLIENT_ID: ${AZURE_STORAGE_MANAGED_IDENTITY_CLIENT_ID:-}
+      AZURE_PRIVACY_EXPORT_STORAGE_CONNECTION_STRING: ${AZURE_PRIVACY_EXPORT_STORAGE_CONNECTION_STRING:-}
+      AZURE_PRIVACY_EXPORT_STORAGE_CONTAINER: ${AZURE_PRIVACY_EXPORT_STORAGE_CONTAINER:-privacy-exports}
+      INTERNAL_ADE_URL: http://ade-runtime:4319
+    depends_on:
+      - ade-runtime
+    networks:
+      - default
+      - app-postgres_default
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    command: ["bun", "--cwd", "apps/api", "src/worker.ts"]
+    environment: *api-environment
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8788/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    networks:
+      - default
+      - app-postgres_default
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "3100"
+    environment:
+      NODE_ENV: production
+      PORT: "3100"
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      NEXT_PUBLIC_ADMIN_APP_URL: ${NEXT_PUBLIC_ADMIN_APP_URL}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-singletenant-hono}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      INTERNAL_API_URL: http://api:8787
+    depends_on:
+      - api
+    networks:
+      - default
+
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "3101"
+    environment:
+      NODE_ENV: production
+      PORT: "3101"
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_ADMIN_APP_URL}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_ADMIN_APP_NAME:-singletenant-hono-admin}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_MAIN_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      INTERNAL_API_URL: http://api:8787
+    depends_on:
+      - api
+    networks:
+      - default
+
+  ade-runtime:
+    build:
+      context: .
+      dockerfile: services/ade-runtime/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "4319"
+    environment:
+      NODE_ENV: production
+      ADE_RUNTIME_HOST: 0.0.0.0
+      ADE_RUNTIME_PORT: "4319"
+      ADE_TRUST_PROXY: "true"
+      ADE_STATE_DIR: /data/ade-state
+      ADE_PROVIDER: ${ADE_PROVIDER:-}
+      ADE_MODEL: ${ADE_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RADIUS_API_KEY: ${RADIUS_API_KEY:-}
+      ADE_COMPATIBLE_URL: ${ADE_COMPATIBLE_URL:-}
+      ADE_COMPATIBLE_MODEL: ${ADE_COMPATIBLE_MODEL:-}
+      ADE_COMPATIBLE_KEY: ${ADE_COMPATIBLE_KEY:-}
+    volumes:
+      - ade_state:/data/ade-state
+      - ade_workspaces:/data/workspaces
+    networks:
+      - default
+
+volumes:
+  ade_state:
+  ade_workspaces:
+
+networks:
+  app-postgres_default:
+    external: true

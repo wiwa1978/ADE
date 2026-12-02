@@ -1,0 +1,78 @@
+name: Verify Production Operations
+run-name: Verify production operations by @${{ github.actor }}${{ inputs.restore && ' · restore' || '' }}${{ inputs.test_alert && ' · test-alert' || '' }}${{ inputs.check_monitor && ' · check-monitor' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      restore:
+        description: Rehearse an isolated Azure point-in-time restore and delete the temporary server
+        type: boolean
+        default: false
+      test_alert:
+        description: Send a test alert to the configured production operator
+        type: boolean
+        default: false
+      check_monitor:
+        description: Verify the deployed heartbeat and actual Azure alert query
+        type: boolean
+        default: false
+      release_sha:
+        description: Optional full commit SHA expected in all three deployed images
+        type: string
+        default: ''
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  verify:
+    runs-on: [self-hosted, Linux, X64, deploy]
+    environment: production
+    timeout-minutes: 75
+    env:
+      AZURE_RESOURCE_GROUP_NAME: ${{ vars.AZURE_RESOURCE_GROUP_NAME }}
+      APP_NAME: ${{ vars.APP_NAME }}
+      AZURE_ALERT_OPERATOR_EMAIL: ${{ vars.AZURE_ALERT_OPERATOR_EMAIL }}
+      POSTGRES_FIREWALL_RESOURCE_GROUP_NAME: ${{ vars.POSTGRES_FIREWALL_RESOURCE_GROUP_NAME }}
+      POSTGRES_SERVER_FQDN: ${{ vars.POSTGRES_SERVER_FQDN }}
+      POSTGRES_DATABASE_NAME: ${{ vars.POSTGRES_DATABASE_NAME }}
+      POSTGRES_RUNTIME_LOGIN: ${{ vars.POSTGRES_RUNTIME_LOGIN }}
+      POSTGRES_RUNTIME_PASSWORD: ${{ secrets.POSTGRES_RUNTIME_PASSWORD }}
+    steps:
+      - name: Inspect runner capacity and kernel resource failures
+        run: |
+          df -h /
+          free -m
+          docker system df
+          sudo -n journalctl -k --since '1 hour ago' --no-pager --grep='Out of memory|Killed process|No space left' || true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.9
+      - run: bun install --frozen-lockfile
+      - uses: azure/login@f5d393ae46f8fde4be8b75f32e3fc50e654ad0ca # v3.0.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Inspect deployed security, backups and recovery
+        env:
+          REHEARSE_RESTORE: ${{ inputs.restore }}
+          TEST_ALERT: ${{ inputs.test_alert }}
+          CHECK_MONITOR: ${{ inputs.check_monitor }}
+          EXPECTED_RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          args=()
+          if [[ "$REHEARSE_RESTORE" == "true" ]]; then args+=(--restore); fi
+          if [[ "$TEST_ALERT" == "true" ]]; then args+=(--test-alert); fi
+          if [[ "$CHECK_MONITOR" == "true" ]]; then args+=(--check-monitor); fi
+          bun scripts/verify-azure-operations.ts "${args[@]}"
+      - name: Upload sanitized operational evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        with:
+          name: azure-operations
+          path: artifacts/operations/
+          retention-days: 7

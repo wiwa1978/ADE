@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Tests import workspace packages by source, so the notional root has to span the monorepo.
+    // Nothing is emitted from this project, so this only widens what tsc will accept as input.
+    "rootDir": "../.."
+  },
+  "include": [
+    "scripts/**/*.ts",
+    "../../packages/auth-client/tests/**/*.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts",
+    "vitest.integration.config.ts"
+  ]
+}

@@ -1,0 +1,139 @@
+name: Coolify Deploy to Dev
+run-name: Dev release ${{ github.ref_name }} (${{ github.sha }})
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      deployment_uuid:
+        description: "Inspect an existing Coolify deployment instead of triggering one"
+        required: false
+        type: string
+      target_branch:
+        description: "Target branch for a manual deployment"
+        required: false
+        type: string
+      target_sha:
+        description: "Exact commit for a manual deployment"
+        required: false
+        type: string
+
+concurrency:
+  group: deploy-dev-coolify
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, Linux, X64, home]
+    steps:
+      - name: Trigger Coolify deployment
+        id: trigger
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.deployment_uuid == '' }}
+        env:
+          COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
+          TARGET_SHA: ${{ inputs.target_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${COOLIFY_WEBHOOK_URL}" ]]; then
+            echo "COOLIFY_WEBHOOK_URL secret is not configured." >&2
+            exit 1
+          fi
+          BASE_URL="${COOLIFY_WEBHOOK_URL%%/api/v1/*}"
+          APP_UUID=""
+          if [[ "${COOLIFY_WEBHOOK_URL}" =~ [?\&]uuid=([^&]+) ]]; then
+            APP_UUID="${BASH_REMATCH[1]}"
+          fi
+          if [[ ! "${TARGET_SHA}" =~ ^[[:xdigit:]]{40}$ ]]; then
+            echo "Invalid target commit SHA." >&2
+            exit 1
+          fi
+          if [[ -n "${APP_UUID}" && -n "${TARGET_BRANCH}" ]]; then
+            curl --fail-with-body -sS -X PATCH "${BASE_URL}/api/v1/applications/${APP_UUID}" \
+              -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$(jq -cn --arg branch "${TARGET_BRANCH}" --arg sha "${TARGET_SHA}" '{git_branch: $branch, git_commit_sha: $sha}')"
+            echo
+          fi
+          result="$(curl --fail-with-body -sS -X POST "${COOLIFY_WEBHOOK_URL}" \
+            -H "Authorization: Bearer ${COOLIFY_API_TOKEN}")"
+          deployment_uuid="$(jq -er '.deployments[0].deployment_uuid' <<< "${result}")"
+          echo "deployment_uuid=${deployment_uuid}" >> "${GITHUB_OUTPUT}"
+
+      - name: Verify Coolify deployment
+        env:
+          COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          DEPLOYMENT_UUID: ${{ inputs.deployment_uuid || steps.trigger.outputs.deployment_uuid }}
+          EXPECTED_SHA: ${{ inputs.target_sha || github.sha }}
+          INSPECT_ONLY: ${{ inputs.deployment_uuid }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${DEPLOYMENT_UUID}" =~ ^[a-zA-Z0-9-]+$ ]]; then
+            echo "Invalid Coolify deployment UUID." >&2
+            exit 1
+          fi
+          BASE_URL="${COOLIFY_WEBHOOK_URL%%/api/v1/*}"
+          for attempt in {1..90}; do
+            result="$(curl --fail-with-body -sS \
+              -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" \
+              "${BASE_URL}/api/v1/deployments/${DEPLOYMENT_UUID}")"
+            status="$(jq -er '.status' <<< "${result}")"
+            echo "Coolify deployment ${DEPLOYMENT_UUID}: ${status}"
+            commit="$(jq -r '.commit // ""' <<< "${result}")"
+            if [[ "${commit}" =~ ^[[:xdigit:]]{7,64}$ ]]; then echo "Coolify commit: ${commit}"; fi
+            case "${status}" in
+              finished)
+                if [[ -z "${INSPECT_ONLY}" && "${commit}" != "${EXPECTED_SHA}" ]]; then
+                  echo "Coolify deployed a different commit than requested." >&2
+                  exit 1
+                fi
+                if [[ "${COOLIFY_WEBHOOK_URL}" =~ [?\&]uuid=([^\&]+) ]]; then
+                  app_uuid="${BASH_REMATCH[1]}"
+                  app="$(curl --fail-with-body -sS -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" "${BASE_URL}/api/v1/applications/${app_uuid}")"
+                  jq -c '{git_branch, git_commit_sha, build_pack, docker_compose_location, status}' <<< "${app}"
+                fi
+                exit 0 ;;
+              failed|cancelled) echo "Coolify deployment did not complete successfully." >&2; exit 1 ;;
+              queued|in_progress) sleep 20 ;;
+              *) echo "Unexpected Coolify deployment status." >&2; exit 1 ;;
+            esac
+          done
+          echo "Timed out waiting for Coolify deployment." >&2
+          exit 1
+
+      - name: Check public dev endpoints
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.deployment_uuid == '' }}
+        env:
+          DEV_PUBLIC_WEB_URL: ${{ vars.DEV_PUBLIC_WEB_URL }}
+          DEV_PUBLIC_ADMIN_URL: ${{ vars.DEV_PUBLIC_ADMIN_URL }}
+          DEV_PUBLIC_API_URL: ${{ vars.DEV_PUBLIC_API_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${DEV_PUBLIC_WEB_URL}" || -z "${DEV_PUBLIC_ADMIN_URL}" || -z "${DEV_PUBLIC_API_URL}" ]]; then
+            echo "DEV_PUBLIC_WEB_URL, DEV_PUBLIC_ADMIN_URL, and DEV_PUBLIC_API_URL repository variables are required." >&2
+            exit 1
+          fi
+          for attempt in {1..18}; do
+            healthy=true
+            for url in "${DEV_PUBLIC_WEB_URL%/}/en/login" "${DEV_PUBLIC_ADMIN_URL%/}/en/login" "${DEV_PUBLIC_API_URL%/}/ready"; do
+              status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "${url}" || true)"
+              if [[ "${status}" != "200" ]]; then
+                echo "${url}: HTTP ${status}"
+                healthy=false
+              fi
+            done
+            if [[ "${healthy}" == true ]]; then
+              echo "All public dev endpoints are ready."
+              exit 0
+            fi
+            if [[ "${attempt}" != 18 ]]; then sleep 10; fi
+          done
+          echo "Public dev endpoints did not become ready." >&2
+          exit 1

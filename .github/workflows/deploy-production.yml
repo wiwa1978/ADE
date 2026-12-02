@@ -1,0 +1,905 @@
+name: Azure App Deploy to Production
+run-name: Production release ${{ github.event.workflow_run.head_sha || github.sha }}
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      confirm_ci_bypass:
+        description: "Type deploy-without-ci to deploy production without waiting for CI."
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+  # CI completion events must not replace a pending authorized release.
+  queue: max
+
+permissions:
+  actions: read
+  contents: read
+  id-token: write
+
+env:
+  DOCKER_BUILDKIT: "1"
+  BUN_VERSION: 1.3.9
+  POSTGRES_FIREWALL_RESOURCE_GROUP_NAME: ${{ vars.POSTGRES_FIREWALL_RESOURCE_GROUP_NAME || vars.AZURE_RESOURCE_GROUP_NAME || 'RG-SaaSPlatform' }}
+  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  changes:
+    runs-on: [self-hosted, Linux, X64, home, deploy]
+    if: >-
+      (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' &&
+        github.event.inputs.confirm_ci_bypass == 'deploy-without-ci')
+    outputs:
+      deploy_api: ${{ steps.detect.outputs.deploy_api }}
+      deploy_web: ${{ steps.detect.outputs.deploy_web }}
+      deploy_admin: ${{ steps.detect.outputs.deploy_admin }}
+      run_migrations: ${{ steps.detect.outputs.run_migrations }}
+      any_deploy: ${{ steps.detect.outputs.any_deploy }}
+      configure_alerts: ${{ steps.detect.outputs.configure_alerts }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Detect changed apps
+        id: detect
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          deploy_api=false
+          deploy_web=false
+          deploy_admin=false
+          configure_alerts=false
+          run_migrations=false
+          any_deploy=false
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            deploy_api=true
+            deploy_web=true
+            deploy_admin=true
+            configure_alerts=true
+            run_migrations=true
+            any_deploy=true
+          else
+            before_sha="$(bun scripts/last-production-release.ts)"
+            if [[ -z "$before_sha" ]] || ! git cat-file -e "${before_sha}^{commit}" 2>/dev/null; then
+              before_sha="$(git hash-object -t tree /dev/null)"
+            fi
+            # A delayed CI completion must not roll back a newer successful release.
+            if git cat-file -e "${before_sha}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$DEPLOY_SHA" "$before_sha" && [[ "$DEPLOY_SHA" != "$before_sha" ]]; then
+              echo "A newer application revision is already deployed; skipping this stale release."
+              : > production-deploy.env
+            else
+              git diff --no-renames --name-only "$before_sha" "$DEPLOY_SHA" \
+                | bun scripts/production-deploy-scope.ts > production-deploy.env
+            fi
+            source production-deploy.env
+          fi
+
+          {
+            echo "deploy_api=${deploy_api}"
+            echo "deploy_web=${deploy_web}"
+            echo "deploy_admin=${deploy_admin}"
+            echo "run_migrations=${run_migrations}"
+            echo "configure_alerts=${configure_alerts}"
+            echo "any_deploy=${any_deploy}"
+          } >> "${GITHUB_OUTPUT}"
+
+          printf 'deploy_api=%s\n' "${deploy_api}"
+          printf 'deploy_web=%s\n' "${deploy_web}"
+          printf 'deploy_admin=%s\n' "${deploy_admin}"
+          printf 'run_migrations=%s\n' "${run_migrations}"
+          printf 'any_deploy=%s\n' "${any_deploy}"
+          {
+            echo '### Production release scope'
+            echo '| Action | Selected |'
+            echo '| --- | --- |'
+            echo "| API | $deploy_api |"
+            echo "| Web | $deploy_web |"
+            echo "| Admin | $deploy_admin |"
+            echo "| Database migrations | $run_migrations |"
+            echo "| Operational alerts | $configure_alerts |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  no-op:
+    runs-on: [self-hosted, Linux, X64, home, deploy]
+    needs: changes
+    if: >-
+      always() &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.any_deploy != 'true'
+    steps:
+      - name: No production app deployment needed
+        run: echo "No production app deployment needed for this change."
+
+  deploy:
+    runs-on: [self-hosted, Linux, X64, home, deploy]
+    environment: production
+    timeout-minutes: 60
+    needs: changes
+    if: >-
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.any_deploy == 'true'
+    env:
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION || 'germanywestcentral' }}
+      AZURE_RESOURCE_GROUP_NAME: ${{ vars.AZURE_RESOURCE_GROUP_NAME || 'RG-SaaSPlatform' }}
+      AZURE_ENVIRONMENT_NAME: ${{ vars.AZURE_ENVIRONMENT_NAME || 'production' }}
+      APP_NAME: ${{ vars.APP_NAME || 'saas-platform' }}
+      NEXT_PUBLIC_APP_NAME: ${{ vars.NEXT_PUBLIC_APP_NAME || 'SaaS Platform' }}
+      NEXT_PUBLIC_ADMIN_APP_NAME: ${{ vars.NEXT_PUBLIC_ADMIN_APP_NAME || 'SaaS Platform Admin' }}
+      PUBLIC_WEB_URL: ${{ vars.PUBLIC_WEB_URL }}
+      PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL }}
+      PUBLIC_ADMIN_URL: ${{ vars.PUBLIC_ADMIN_URL }}
+      FINANCIAL_ARCHIVE_RETENTION_DAYS: ${{ vars.FINANCIAL_ARCHIVE_RETENTION_DAYS }}
+      FINANCIAL_ARCHIVE_RETENTION_POLICY: ${{ vars.FINANCIAL_ARCHIVE_RETENTION_POLICY }}
+      ADMIN_PORTAL_TOTP_REQUIRED: ${{ vars.ADMIN_PORTAL_TOTP_REQUIRED || 'true' }}
+      POSTGRES_SERVER_FQDN: ${{ vars.POSTGRES_SERVER_FQDN }}
+      POSTGRES_MIGRATION_LOGIN: ${{ vars.POSTGRES_MIGRATION_LOGIN }}
+      POSTGRES_RUNTIME_LOGIN: ${{ vars.POSTGRES_RUNTIME_LOGIN }}
+      POSTGRES_DATABASE_NAME: ${{ vars.POSTGRES_DATABASE_NAME || 'saas-platform' }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Install self-hosted runner prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v unzip >/dev/null 2>&1; then
+            exit 0
+          fi
+          if ! command -v apt-get >/dev/null 2>&1; then
+            echo "unzip is required by setup-bun and apt-get is unavailable on this runner." >&2
+            exit 1
+          fi
+          if [[ "$(id -u)" -eq 0 ]]; then
+            apt-get update
+            apt-get install -y unzip
+          elif command -v sudo >/dev/null 2>&1; then
+            sudo -n apt-get update
+            sudo -n apt-get install -y unzip
+          else
+            echo "unzip is missing and passwordless sudo is unavailable on this runner." >&2
+            exit 1
+          fi
+
+      - name: Prepare build runner capacity
+        if: needs.changes.outputs.deploy_api == 'true' || needs.changes.outputs.deploy_web == 'true' || needs.changes.outputs.deploy_admin == 'true'
+        run: bash .github/scripts/prepare-build-runner.sh
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Validate external PostgreSQL configuration
+        if: needs.changes.outputs.run_migrations == 'true'
+        shell: bash
+        env:
+          POSTGRES_MIGRATION_PASSWORD: ${{ secrets.POSTGRES_MIGRATION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          required_vars=(POSTGRES_SERVER_FQDN POSTGRES_MIGRATION_LOGIN POSTGRES_RUNTIME_LOGIN POSTGRES_DATABASE_NAME POSTGRES_MIGRATION_PASSWORD)
+          for name in "${required_vars[@]}"; do
+            if [[ -z "${!name}" ]]; then
+              printf 'Missing required production database setting: %s\n' "${name}" >&2
+              exit 1
+            fi
+          done
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Validate payment configuration
+        if: needs.changes.outputs.deploy_api == 'true'
+        run: bun scripts/validate-payment-configuration.ts
+
+      - name: Isolate Azure CLI configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          azure_config_dir="${RUNNER_TEMP}/azure-${GITHUB_RUN_ID}"
+          mkdir -p "${azure_config_dir}"
+          printf 'AZURE_CONFIG_DIR=%s\n' "${azure_config_dir}" >> "${GITHUB_ENV}"
+
+      - name: Azure login
+        uses: azure/login@f5d393ae46f8fde4be8b75f32e3fc50e654ad0ca # v3.0.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Select Azure subscription
+        shell: bash
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          az account set --subscription "${AZURE_SUBSCRIPTION_ID}"
+
+      - name: Resolve existing Azure resources
+        id: azure
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          normalized_name="$(printf '%s' "${APP_NAME}" | tr '[:upper:]_' '[:lower:]-')"
+          api_app_name="${normalized_name}-api"
+          web_app_name="${normalized_name}-web"
+          admin_app_name="${normalized_name}-admin"
+          api_app_name="${api_app_name:0:32}"
+          web_app_name="${web_app_name:0:32}"
+          admin_app_name="${admin_app_name:0:32}"
+
+          require_single_match() {
+            local resource_name="$1"
+            local resource_json="$2"
+            local count
+            count="$(jq 'length' <<< "${resource_json}")"
+            if [[ "${count}" -ne 1 ]]; then
+              printf 'Expected exactly one %s tagged app=%s environment=%s in resource group %s, found %s. Run Azure Production Infra to repair tags/resources.\n' \
+                "${resource_name}" "${APP_NAME}" "${AZURE_ENVIRONMENT_NAME}" "${AZURE_RESOURCE_GROUP_NAME}" "${count}" >&2
+              exit 1
+            fi
+          }
+
+          acr_json="$(az acr list \
+            --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+            --output json \
+            | jq --arg app "${APP_NAME}" --arg env "${AZURE_ENVIRONMENT_NAME}" \
+              '.[] | select(.tags.app == $app and .tags.environment == $env)' \
+            | jq -s '.')"
+          require_single_match "ACR" "${acr_json}"
+          acr_name="$(jq -er '.[0].name' <<< "${acr_json}")"
+          acr_login_server="$(jq -er '.[0].loginServer' <<< "${acr_json}")"
+
+          if [[ "${{ needs.changes.outputs.deploy_api }}" == "true" ]]; then
+            application_storage_json="$(az storage account list \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --output json \
+              | jq --arg app "${APP_NAME}" --arg env "${AZURE_ENVIRONMENT_NAME}" \
+                '.[] | select(.tags.app == $app and .tags.environment == $env and .tags.purpose == "application-data")' \
+              | jq -s '.')"
+            require_single_match "application storage account" "${application_storage_json}"
+            expected_storage_url="$(jq -er '.[0].primaryEndpoints.blob' <<< "${application_storage_json}")"
+
+            storage_url="$(az containerapp show \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --name "${api_app_name}" \
+              --query "properties.template.containers[0].env[?name=='AZURE_STORAGE_ACCOUNT_URL'].value | [0]" \
+              --output tsv)"
+            storage_identity_client_id="$(az containerapp show \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --name "${api_app_name}" \
+              --query "properties.template.containers[0].env[?name=='AZURE_STORAGE_MANAGED_IDENTITY_CLIENT_ID'].value | [0]" \
+              --output tsv)"
+            privacy_storage_container="$(az containerapp show \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --name "${api_app_name}" \
+              --query "properties.template.containers[0].env[?name=='AZURE_PRIVACY_EXPORT_STORAGE_CONTAINER'].value | [0]" \
+              --output tsv)"
+            if [[ "${storage_url}" != "${expected_storage_url}" || -z "${storage_identity_client_id}" || "${privacy_storage_container}" != "privacy-exports" ]]; then
+              echo "Managed-identity application Blob storage is not configured on the API Container App. Run Azure Production Infra before deploying the API." >&2
+              exit 1
+            fi
+          fi
+
+          api_fqdn="$(az containerapp show \
+            --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+            --name "${api_app_name}" \
+            --query properties.configuration.ingress.fqdn \
+            --output tsv)"
+          web_fqdn="$(az containerapp show \
+            --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+            --name "${web_app_name}" \
+            --query properties.configuration.ingress.fqdn \
+            --output tsv)"
+          admin_fqdn="$(az containerapp show \
+            --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+            --name "${admin_app_name}" \
+            --query properties.configuration.ingress.fqdn \
+            --output tsv)"
+
+          generated_api_url="https://${api_fqdn}"
+          generated_web_url="https://${web_fqdn}"
+          generated_admin_url="https://${admin_fqdn}"
+          public_api_url="${PUBLIC_API_URL:-${generated_api_url}}"
+          public_web_url="${PUBLIC_WEB_URL:-${generated_web_url}}"
+          public_admin_url="${PUBLIC_ADMIN_URL:-${generated_admin_url}}"
+
+          {
+            echo "acr_name=${acr_name}"
+            echo "acr_login_server=${acr_login_server}"
+            echo "api_app_name=${api_app_name}"
+            echo "web_app_name=${web_app_name}"
+            echo "admin_app_name=${admin_app_name}"
+            echo "api_url=${generated_api_url}"
+            echo "web_url=${generated_web_url}"
+            echo "admin_url=${generated_admin_url}"
+            echo "public_api_url=${public_api_url}"
+            echo "public_web_url=${public_web_url}"
+            echo "public_admin_url=${public_admin_url}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Verify Dodo webhook configuration
+        if: needs.changes.outputs.deploy_api == 'true'
+        shell: bash
+        env:
+          DODO_PAYMENTS_API_KEY: ${{ secrets.DODO_PAYMENTS_API_KEY }}
+          DODO_PAYMENTS_WEBHOOK_SECRET: ${{ secrets.DODO_PAYMENTS_WEBHOOK_SECRET }}
+        run: bun scripts/verify-dodo-webhook.ts "${{ steps.azure.outputs.public_api_url }}/payments/webhooks/dodo"
+
+      - name: Ensure Azure Container Registry push permission
+        if: needs.changes.outputs.deploy_api == 'true' || needs.changes.outputs.deploy_web == 'true' || needs.changes.outputs.deploy_admin == 'true'
+        shell: bash
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          ACR_NAME: ${{ steps.azure.outputs.acr_name }}
+        run: |
+          set -euo pipefail
+          access_token="$(az account get-access-token --resource https://management.azure.com/ --query accessToken --output tsv)"
+          deployment_principal_id="$(python3 -c 'import base64, json, sys; payload = sys.stdin.read().strip().split(".")[1]; print(json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["oid"])' <<< "${access_token}")"
+          unset access_token
+          registry_id="$(az acr show --resource-group "${AZURE_RESOURCE_GROUP_NAME}" --name "${ACR_NAME}" --query id --output tsv)"
+          existing_scope="$(az role assignment list \
+            --assignee-object-id "${deployment_principal_id}" \
+            --all \
+            --query "[?roleDefinitionName=='AcrPush'].scope" \
+            --output tsv \
+            | while IFS= read -r scope; do
+              if [[ "${registry_id}" == "${scope}" || "${registry_id}" == "${scope}/"* ]]; then
+                printf '%s\n' "${scope}"
+                break
+              fi
+            done)"
+          if [[ -z "${existing_scope}" ]]; then
+            az role assignment create \
+              --assignee-object-id "${deployment_principal_id}" \
+              --assignee-principal-type ServicePrincipal \
+              --role AcrPush \
+              --scope "${registry_id}" \
+              --output none
+          fi
+
+      - name: Log in to Azure Container Registry
+        if: needs.changes.outputs.deploy_api == 'true' || needs.changes.outputs.deploy_web == 'true' || needs.changes.outputs.deploy_admin == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          az acr login --name "${{ steps.azure.outputs.acr_name }}"
+
+      - name: Build and push selected images
+        id: images
+        if: needs.changes.outputs.deploy_api == 'true' || needs.changes.outputs.deploy_web == 'true' || needs.changes.outputs.deploy_admin == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "${tmp_dir}"' EXIT
+
+          apps=()
+          pids=()
+
+          if [[ "${{ needs.changes.outputs.deploy_api }}" == "true" ]]; then
+            apps+=(api)
+            (
+              set -euo pipefail
+              image="${{ steps.azure.outputs.acr_login_server }}/api:${DEPLOY_SHA}-${GITHUB_RUN_ID}"
+              docker build \
+                --file apps/api/Dockerfile \
+                --tag "${image}" \
+                .
+              bun scripts/verify-container-image.ts "${image}" api
+              docker push "${image}"
+              printf '%s\n' "${image}" > "${tmp_dir}/api.image"
+            ) >"${tmp_dir}/api.log" 2>&1 &
+            pids+=($!)
+          fi
+
+          if [[ "${{ needs.changes.outputs.deploy_web }}" == "true" ]]; then
+            apps+=(web)
+            (
+              set -euo pipefail
+              image="${{ steps.azure.outputs.acr_login_server }}/web:${DEPLOY_SHA}-${GITHUB_RUN_ID}"
+              docker build \
+                --file apps/web/Dockerfile \
+                --tag "${image}" \
+                .
+              bun scripts/verify-container-image.ts "${image}" web
+              docker push "${image}"
+              printf '%s\n' "${image}" > "${tmp_dir}/web.image"
+            ) >"${tmp_dir}/web.log" 2>&1 &
+            pids+=($!)
+          fi
+
+          if [[ "${{ needs.changes.outputs.deploy_admin }}" == "true" ]]; then
+            apps+=(admin)
+            (
+              set -euo pipefail
+              image="${{ steps.azure.outputs.acr_login_server }}/admin:${DEPLOY_SHA}-${GITHUB_RUN_ID}"
+              docker build \
+                --file apps/admin/Dockerfile \
+                --tag "${image}" \
+                .
+              bun scripts/verify-container-image.ts "${image}" admin
+              docker push "${image}"
+              printf '%s\n' "${image}" > "${tmp_dir}/admin.image"
+            ) >"${tmp_dir}/admin.log" 2>&1 &
+            pids+=($!)
+          fi
+
+          failed=0
+          for i in "${!apps[@]}"; do
+            app="${apps[$i]}"
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::Build and push ${app} image (exit=${status})"
+            cat "${tmp_dir}/${app}.log"
+            echo "::endgroup::"
+            if [[ "${status}" -ne 0 ]]; then
+              echo "::error::Build and push ${app} image failed with exit code ${status}"
+              failed=1
+            elif [[ -f "${tmp_dir}/${app}.image" ]]; then
+              printf '%s_image=%s\n' "${app}" "$(cat "${tmp_dir}/${app}.image")" >> "${GITHUB_OUTPUT}"
+            fi
+          done
+
+          exit "${failed}"
+
+      - name: Add temporary PostgreSQL firewall rule
+        id: postgres-firewall
+        if: needs.changes.outputs.run_migrations == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          runner_ip="$(curl -fsSL https://api.ipify.org)"
+          postgres_server_host="${POSTGRES_SERVER_FQDN%%:*}"
+          postgres_server_name="${postgres_server_host%%.postgres.database.azure.com}"
+          rule_name="github-actions-${GITHUB_RUN_ID}"
+          az postgres flexible-server firewall-rule create \
+            --resource-group "${POSTGRES_FIREWALL_RESOURCE_GROUP_NAME}" \
+            --server-name "${postgres_server_name}" \
+            --name "${rule_name}" \
+            --start-ip-address "${runner_ip}" \
+            --end-ip-address "${runner_ip}" \
+            --output none
+          {
+            echo "postgres_server_name=${postgres_server_name}"
+            echo "rule_name=${rule_name}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Run database migrations
+        if: needs.changes.outputs.run_migrations == 'true'
+        shell: bash
+        env:
+          POSTGRES_MIGRATION_PASSWORD: ${{ secrets.POSTGRES_MIGRATION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          encoded_login="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["POSTGRES_MIGRATION_LOGIN"], safe=""))')"
+          encoded_password="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["POSTGRES_MIGRATION_PASSWORD"], safe=""))')"
+          encoded_database_name="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["POSTGRES_DATABASE_NAME"], safe=""))')"
+          echo "::add-mask::${encoded_password}"
+          postgres_server_host="${POSTGRES_SERVER_FQDN%%:*}"
+          export MIGRATION_DATABASE_URL="postgresql://${encoded_login}:${encoded_password}@${postgres_server_host}:5432/${encoded_database_name}?sslmode=require"
+          echo "::add-mask::${MIGRATION_DATABASE_URL}"
+          for attempt in {1..6}; do
+            if bun run db:migrate; then
+              exit 0
+            fi
+
+            if [[ "${attempt}" -eq 6 ]]; then
+              echo "Database migration failed after ${attempt} attempts." >&2
+              exit 1
+            fi
+
+            echo "Database migration attempt ${attempt} failed; retrying in 10 seconds." >&2
+            sleep 10
+          done
+
+      - name: Remove temporary PostgreSQL firewall rule
+        if: always() && needs.changes.outputs.run_migrations == 'true' && steps.postgres-firewall.outputs.postgres_server_name != '' && steps.postgres-firewall.outputs.rule_name != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          az postgres flexible-server firewall-rule delete \
+            --resource-group "${POSTGRES_FIREWALL_RESOURCE_GROUP_NAME}" \
+            --server-name "${{ steps.postgres-firewall.outputs.postgres_server_name }}" \
+            --name "${{ steps.postgres-firewall.outputs.rule_name }}" \
+            --yes \
+            --output none
+
+      - name: Refresh Azure login before Container App updates
+        uses: azure/login@f5d393ae46f8fde4be8b75f32e3fc50e654ad0ca # v3.0.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Refresh Dodo webhook signing secret
+        if: needs.changes.outputs.deploy_api == 'true'
+        shell: bash
+        env:
+          DODO_PAYMENTS_WEBHOOK_SECRET: ${{ secrets.DODO_PAYMENTS_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ "$(bun -e 'import policy from "./apps/api/src/composition/product-billing.json"; console.log(policy.enabled)')" != "true" ]]; then exit 0; fi
+          az containerapp secret set --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+            --name "${{ steps.azure.outputs.api_app_name }}" \
+            --secrets "dodo-webhook-secret=${DODO_PAYMENTS_WEBHOOK_SECRET}" --output none
+
+      - name: Deploy API image
+        id: deploy-api
+        if: needs.changes.outputs.deploy_api == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          billing_env_args=(--set-env-vars "APP_DEPLOYMENT_ENVIRONMENT=production" "ADMIN_PORTAL_TOTP_REQUIRED=${ADMIN_PORTAL_TOTP_REQUIRED}" "FINANCIAL_ARCHIVE_RETENTION_DAYS=${FINANCIAL_ARCHIVE_RETENTION_DAYS}" "FINANCIAL_ARCHIVE_RETENTION_POLICY=${FINANCIAL_ARCHIVE_RETENTION_POLICY}")
+          if [[ "$(bun -e 'import policy from "./apps/api/src/composition/product-billing.json"; console.log(policy.enabled)')" == "true" ]]; then
+            billing_env_args+=("DODO_PAYMENTS_WEBHOOK_SECRET=secretref:dodo-webhook-secret")
+          fi
+          # Remove the obsolete public settings so the JSON is the only billing policy source.
+          billing_env_args+=(--remove-env-vars DEV_BYPASS_BILLING_RESTRICTIONS PAYMENT_PROVIDER DODO_PAYMENTS_ENVIRONMENT DODO_LIVE_MODE_APPROVED DODO_TEST_PRODUCT_BINDINGS DODO_LIVE_PRODUCT_BINDINGS DODO_HISTORICAL_PRODUCT_BINDINGS DODO_CREDITS_BRAND_ID DODO_SUBSCRIPTIONS_BRAND_ID DODO_TRANSACTIONS_BRAND_ID DODO_TRANSACTION_BRAND_ID DODO_WEBHOOK_ID INNGEST_APP_ID INNGEST_DEV INNGEST_EVENT_KEY INNGEST_SIGNING_KEY)
+
+          # Each revision runs a worker and shares the database's connection limit, so no other
+          # revision may be active when the new one starts. Deactivate the active revisions, then
+          # wait until none remain; fail before the update if one is still active.
+          api_app="${{ steps.azure.outputs.api_app_name }}"
+          active_revisions() {
+            az containerapp revision list --resource-group "${AZURE_RESOURCE_GROUP_NAME}" --name "${api_app}" --query "[?properties.active].name" --output tsv
+          }
+          echo "Active API revisions before the update:"
+          active_revisions
+          for revision in $(active_revisions); do
+            echo "Deactivating ${revision}"
+            az containerapp revision deactivate --resource-group "${AZURE_RESOURCE_GROUP_NAME}" --name "${api_app}" --revision "${revision}" --output none
+          done
+          for attempt in {1..30}; do
+            remaining="$(active_revisions)"
+            if [[ -z "${remaining}" ]]; then break; fi
+            echo "Waiting for revisions to deactivate: ${remaining}"
+            sleep 10
+          done
+          if [[ -n "$(active_revisions)" ]]; then
+            echo "API revisions are still active; refusing to start the new revision." >&2
+            exit 1
+          fi
+
+          latest_revision="$(.github/scripts/update-container-app.sh \
+            "${AZURE_RESOURCE_GROUP_NAME}" \
+            "${{ steps.azure.outputs.api_app_name }}" \
+            "${{ steps.images.outputs.api_image }}" \
+            --container-name api \
+            "${billing_env_args[@]}")"
+          latest_revision="$(bun scripts/configure-job-worker.ts "${AZURE_RESOURCE_GROUP_NAME}" "${{ steps.azure.outputs.api_app_name }}")"
+
+          # Re-running a release for an unchanged image creates no new revision, so the revision this
+          # release targets may be the one deactivated above. Make sure it is active again.
+          if [[ "$(az containerapp revision show --resource-group "${AZURE_RESOURCE_GROUP_NAME}" --name "${api_app}" --revision "${latest_revision}" --query properties.active --output tsv)" != "true" ]]; then
+            echo "Activating ${latest_revision}"
+            az containerapp revision activate --resource-group "${AZURE_RESOURCE_GROUP_NAME}" --name "${api_app}" --revision "${latest_revision}" --output none
+          fi
+          echo "latest_revision=${latest_revision}" >> "${GITHUB_OUTPUT}"
+
+      - name: Deploy web image
+        id: deploy-web
+        if: needs.changes.outputs.deploy_web == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest_revision="$(.github/scripts/update-container-app.sh \
+            "${AZURE_RESOURCE_GROUP_NAME}" \
+            "${{ steps.azure.outputs.web_app_name }}" \
+            "${{ steps.images.outputs.web_image }}" \
+            --set-env-vars \
+            "NEXT_PUBLIC_APP_URL=${{ steps.azure.outputs.public_web_url }}" \
+            "NEXT_PUBLIC_ADMIN_APP_URL=${{ steps.azure.outputs.public_admin_url }}" \
+            "NEXT_PUBLIC_APP_NAME=${NEXT_PUBLIC_APP_NAME}" \
+            "NEXT_PUBLIC_API_URL=${{ steps.azure.outputs.public_api_url }}")"
+          echo "latest_revision=${latest_revision}" >> "${GITHUB_OUTPUT}"
+
+      - name: Deploy admin image
+        id: deploy-admin
+        if: needs.changes.outputs.deploy_admin == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest_revision="$(.github/scripts/update-container-app.sh \
+            "${AZURE_RESOURCE_GROUP_NAME}" \
+            "${{ steps.azure.outputs.admin_app_name }}" \
+            "${{ steps.images.outputs.admin_image }}" \
+            --set-env-vars \
+            "NEXT_PUBLIC_APP_URL=${{ steps.azure.outputs.public_admin_url }}" \
+            "NEXT_PUBLIC_MAIN_APP_URL=${{ steps.azure.outputs.public_web_url }}" \
+            "NEXT_PUBLIC_APP_NAME=${NEXT_PUBLIC_ADMIN_APP_NAME}" \
+            "NEXT_PUBLIC_API_URL=${{ steps.azure.outputs.public_api_url }}")"
+          echo "latest_revision=${latest_revision}" >> "${GITHUB_OUTPUT}"
+
+      - name: Start selected Container Apps
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_names=()
+          if [[ "${{ needs.changes.outputs.deploy_api }}" == "true" ]]; then app_names+=("${{ steps.azure.outputs.api_app_name }}"); fi
+          if [[ "${{ needs.changes.outputs.deploy_web }}" == "true" ]]; then app_names+=("${{ steps.azure.outputs.web_app_name }}"); fi
+          if [[ "${{ needs.changes.outputs.deploy_admin }}" == "true" ]]; then app_names+=("${{ steps.azure.outputs.admin_app_name }}"); fi
+          for app_name in "${app_names[@]}"; do
+            app_json="$(az containerapp show --resource-group "${AZURE_RESOURCE_GROUP_NAME}" --name "${app_name}" --output json)"
+            if [[ "$(jq -r '.properties.runningStatus' <<< "${app_json}")" == "Stopped" ]]; then
+              app_id="$(jq -er '.id' <<< "${app_json}")"
+              az rest --method post --url "https://management.azure.com${app_id}/start?api-version=2024-03-01" --output none
+            fi
+          done
+
+      - name: Wait for API revision
+        if: needs.changes.outputs.deploy_api == 'true'
+        shell: bash
+        env:
+          APP_NAME_TO_WAIT: ${{ steps.azure.outputs.api_app_name }}
+          LATEST_REVISION: ${{ steps.deploy-api.outputs.latest_revision }}
+        run: |
+          set -euo pipefail
+          latest_revision="${LATEST_REVISION}"
+          for attempt in {1..30}; do
+            running_state="$(az containerapp revision show \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --name "${APP_NAME_TO_WAIT}" \
+              --revision "${latest_revision}" \
+              --query properties.runningState \
+              --output tsv 2>/dev/null || true)"
+            ready_revision="$(az containerapp show \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --name "${APP_NAME_TO_WAIT}" \
+              --query properties.latestReadyRevisionName \
+              --output tsv)"
+
+            if [[ ( "${running_state}" == "Running" || "${running_state}" == "RunningAtMaxScale" ) && "${ready_revision}" == "${latest_revision}" ]]; then
+              exit 0
+            fi
+
+            if [[ "${running_state}" == "ActivationFailed" || "${running_state}" == "Failed" ]]; then
+              running_state_details="$(az containerapp revision show \
+                --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+                --name "${APP_NAME_TO_WAIT}" \
+                --revision "${latest_revision}" \
+                --query properties.runningStateDetails \
+                --output tsv 2>/dev/null || true)"
+              printf 'Revision %s for %s failed to activate: %s\n' \
+                "${latest_revision}" "${APP_NAME_TO_WAIT}" "${running_state_details}" >&2
+              az containerapp logs show \
+                --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+                --name "${APP_NAME_TO_WAIT}" \
+                --revision "${latest_revision}" \
+                --type console \
+                --tail 100 || true
+              exit 1
+            fi
+
+            printf 'Waiting for %s revision %s readiness; running=%s ready=%s attempt=%s\n' \
+              "${APP_NAME_TO_WAIT}" "${latest_revision}" "${running_state}" "${ready_revision}" "${attempt}"
+            sleep 10
+          done
+
+          printf 'Revision %s for %s did not become latest ready revision.\n' "${latest_revision}" "${APP_NAME_TO_WAIT}" >&2
+          exit 1
+
+      - name: Wait for web revision
+        if: needs.changes.outputs.deploy_web == 'true'
+        shell: bash
+        env:
+          APP_NAME_TO_WAIT: ${{ steps.azure.outputs.web_app_name }}
+          LATEST_REVISION: ${{ steps.deploy-web.outputs.latest_revision }}
+        run: |
+          set -euo pipefail
+          latest_revision="${LATEST_REVISION}"
+          for attempt in {1..30}; do
+            running_state="$(az containerapp revision show \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --name "${APP_NAME_TO_WAIT}" \
+              --revision "${latest_revision}" \
+              --query properties.runningState \
+              --output tsv 2>/dev/null || true)"
+            ready_revision="$(az containerapp show \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --name "${APP_NAME_TO_WAIT}" \
+              --query properties.latestReadyRevisionName \
+              --output tsv)"
+
+            if [[ ( "${running_state}" == "Running" || "${running_state}" == "RunningAtMaxScale" ) && "${ready_revision}" == "${latest_revision}" ]]; then
+              exit 0
+            fi
+
+            if [[ "${running_state}" == "ActivationFailed" || "${running_state}" == "Failed" ]]; then
+              running_state_details="$(az containerapp revision show \
+                --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+                --name "${APP_NAME_TO_WAIT}" \
+                --revision "${latest_revision}" \
+                --query properties.runningStateDetails \
+                --output tsv 2>/dev/null || true)"
+              printf 'Revision %s for %s failed to activate: %s\n' \
+                "${latest_revision}" "${APP_NAME_TO_WAIT}" "${running_state_details}" >&2
+              az containerapp logs show \
+                --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+                --name "${APP_NAME_TO_WAIT}" \
+                --revision "${latest_revision}" \
+                --type console \
+                --tail 100 || true
+              exit 1
+            fi
+
+            printf 'Waiting for %s revision %s readiness; running=%s ready=%s attempt=%s\n' \
+              "${APP_NAME_TO_WAIT}" "${latest_revision}" "${running_state}" "${ready_revision}" "${attempt}"
+            sleep 10
+          done
+
+          printf 'Revision %s for %s did not become latest ready revision.\n' "${latest_revision}" "${APP_NAME_TO_WAIT}" >&2
+          exit 1
+
+      - name: Wait for admin revision
+        if: needs.changes.outputs.deploy_admin == 'true'
+        shell: bash
+        env:
+          APP_NAME_TO_WAIT: ${{ steps.azure.outputs.admin_app_name }}
+          LATEST_REVISION: ${{ steps.deploy-admin.outputs.latest_revision }}
+        run: |
+          set -euo pipefail
+          latest_revision="${LATEST_REVISION}"
+          for attempt in {1..30}; do
+            running_state="$(az containerapp revision show \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --name "${APP_NAME_TO_WAIT}" \
+              --revision "${latest_revision}" \
+              --query properties.runningState \
+              --output tsv 2>/dev/null || true)"
+            ready_revision="$(az containerapp show \
+              --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+              --name "${APP_NAME_TO_WAIT}" \
+              --query properties.latestReadyRevisionName \
+              --output tsv)"
+
+            if [[ ( "${running_state}" == "Running" || "${running_state}" == "RunningAtMaxScale" ) && "${ready_revision}" == "${latest_revision}" ]]; then
+              exit 0
+            fi
+
+            if [[ "${running_state}" == "ActivationFailed" || "${running_state}" == "Failed" ]]; then
+              running_state_details="$(az containerapp revision show \
+                --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+                --name "${APP_NAME_TO_WAIT}" \
+                --revision "${latest_revision}" \
+                --query properties.runningStateDetails \
+                --output tsv 2>/dev/null || true)"
+              printf 'Revision %s for %s failed to activate: %s\n' \
+                "${latest_revision}" "${APP_NAME_TO_WAIT}" "${running_state_details}" >&2
+              az containerapp logs show \
+                --resource-group "${AZURE_RESOURCE_GROUP_NAME}" \
+                --name "${APP_NAME_TO_WAIT}" \
+                --revision "${latest_revision}" \
+                --type console \
+                --tail 100 || true
+              exit 1
+            fi
+
+            printf 'Waiting for %s revision %s readiness; running=%s ready=%s attempt=%s\n' \
+              "${APP_NAME_TO_WAIT}" "${latest_revision}" "${running_state}" "${ready_revision}" "${attempt}"
+            sleep 10
+          done
+
+          printf 'Revision %s for %s did not become latest ready revision.\n' "${latest_revision}" "${APP_NAME_TO_WAIT}" >&2
+          exit 1
+
+      - name: Verify selected deployment images
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected_suffix=":${DEPLOY_SHA}-${GITHUB_RUN_ID}"
+          app_names=()
+          if [[ "${{ needs.changes.outputs.deploy_api }}" == "true" ]]; then app_names+=("${{ steps.azure.outputs.api_app_name }}"); fi
+          if [[ "${{ needs.changes.outputs.deploy_web }}" == "true" ]]; then app_names+=("${{ steps.azure.outputs.web_app_name }}"); fi
+          if [[ "${{ needs.changes.outputs.deploy_admin }}" == "true" ]]; then app_names+=("${{ steps.azure.outputs.admin_app_name }}"); fi
+          for app_name in "${app_names[@]}"; do
+            deployed_image="$(az containerapp show --resource-group "${AZURE_RESOURCE_GROUP_NAME}" --name "${app_name}" --query properties.template.containers[0].image --output tsv)"
+            if [[ "${deployed_image}" != *"${expected_suffix}" ]]; then
+              printf 'Container App %s did not deploy release %s; image=%s\n' "$app_name" "$DEPLOY_SHA" "$deployed_image" >&2
+              exit 1
+            fi
+          done
+
+      - name: Check API readiness
+        if: needs.changes.outputs.deploy_api == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors \
+            "${{ steps.azure.outputs.api_url }}/ready" >/dev/null
+
+      - name: Check web readiness
+        if: needs.changes.outputs.deploy_web == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors \
+            "${{ steps.azure.outputs.web_url }}/ready" >/dev/null
+
+      - name: Check admin readiness
+        if: needs.changes.outputs.deploy_admin == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors \
+            "${{ steps.azure.outputs.admin_url }}/ready" >/dev/null
+
+      - name: Verify public app CSP allows the configured API
+        if: needs.changes.outputs.deploy_web == 'true' || needs.changes.outputs.deploy_admin == 'true'
+        shell: bash
+        env:
+          EXPECTED_API_URL: ${{ steps.azure.outputs.public_api_url }}
+          PUBLIC_WEB_URL: ${{ steps.azure.outputs.public_web_url }}
+          PUBLIC_ADMIN_URL: ${{ steps.azure.outputs.public_admin_url }}
+          DEPLOY_WEB: ${{ needs.changes.outputs.deploy_web }}
+          DEPLOY_ADMIN: ${{ needs.changes.outputs.deploy_admin }}
+        run: |
+          set -euo pipefail
+          verify_csp_api_origin() {
+            local app_name="$1"
+            local page_url="$2"
+            local headers
+            headers="$(curl --fail-with-body --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors \
+              --dump-header - --output /dev/null "${page_url}")"
+            if ! grep -Fqi "connect-src 'self' ${EXPECTED_API_URL%/}" <<< "${headers}"; then
+              printf '%s CSP does not allow the configured API URL %s.\n' "${app_name}" "${EXPECTED_API_URL}" >&2
+              grep -i '^content-security-policy:' <<< "${headers}" >&2 || true
+              return 1
+            fi
+          }
+          if [[ "${DEPLOY_WEB}" == "true" ]]; then
+            verify_csp_api_origin web "${PUBLIC_WEB_URL}/en"
+          fi
+          if [[ "${DEPLOY_ADMIN}" == "true" ]]; then
+            verify_csp_api_origin admin "${PUBLIC_ADMIN_URL}/en/login"
+          fi
+
+      - name: Verify and enable Dodo webhook
+        if: needs.changes.outputs.deploy_api == 'true'
+        shell: bash
+        env:
+          DODO_PAYMENTS_API_KEY: ${{ secrets.DODO_PAYMENTS_API_KEY }}
+          DODO_PAYMENTS_WEBHOOK_SECRET: ${{ secrets.DODO_PAYMENTS_WEBHOOK_SECRET }}
+        run: bun scripts/verify-dodo-webhook.ts "${{ steps.azure.outputs.public_api_url }}/payments/webhooks/dodo" --activate
+
+      - name: Configure operational backlog and heartbeat alert
+        if: needs.changes.outputs.configure_alerts == 'true'
+        shell: bash
+        run: |
+          az deployment group create --resource-group "$AZURE_RESOURCE_GROUP_NAME" \
+            --name "operational-alerts-${GITHUB_RUN_ID}" --template-file infra/operational-alerts.bicep \
+            --parameters appName="$APP_NAME" --only-show-errors --output none
+
+      - name: Print production URLs
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'API: %s\n' "${{ steps.azure.outputs.api_url }}"
+          printf 'Web: %s\n' "${{ steps.azure.outputs.web_url }}"
+          printf 'Admin: %s\n' "${{ steps.azure.outputs.admin_url }}"

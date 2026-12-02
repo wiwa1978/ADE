@@ -1,0 +1,33 @@
+.git
+.github
+.worktrees
+.superpowers
+node_modules
+**/node_modules
+**/.next*
+**/*.tsbuildinfo
+**/.turbo
+**/dist
+coverage
+**/coverage
+playwright-report
+**/playwright-report
+test-results
+**/test-results
+# Tests are checked in CI, not compiled into production images. System tests
+# deliberately use database/API fixtures absent from the frontend build stages.
+**/tests
+**/*.test.*
+**/*.spec.*
+runtime-logs
+**/runtime-logs
+/logs
+/apps/*/logs
+reports
+**/reports
+.local-storage
+**/.local-storage
+.env
+**/.env*
+*.log
+**/*.log

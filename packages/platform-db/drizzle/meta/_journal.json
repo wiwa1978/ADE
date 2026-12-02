@@ -1,0 +1,342 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1777209742015,
+      "tag": "0000_initial_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1777210168221,
+      "tag": "0001_add_payment_webhook_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1777211840464,
+      "tag": "0002_add_credits_granted_marker",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1777225629953,
+      "tag": "0003_add_payment_snapshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1777227422083,
+      "tag": "0004_unique_discount_assignments",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1777278670902,
+      "tag": "0005_add_audit_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1777334400000,
+      "tag": "0006_add_subscription_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1777420800000,
+      "tag": "0007_phase9_credit_usage_idempotency",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1777507200000,
+      "tag": "0008_add_subscription_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1777593600000,
+      "tag": "0009_add_checkout_intents",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1777680000000,
+      "tag": "0010_add_user_data_exports",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1777766400000,
+      "tag": "0011_webhook_observability",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1777852800000,
+      "tag": "0012_auth_identity_uniqueness",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1777939200000,
+      "tag": "0013_provider_neutral_billing_identifiers",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1778025600000,
+      "tag": "0014_admin_billing_dashboard_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1778112000000,
+      "tag": "0015_add_voucher_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1778198400000,
+      "tag": "0016_jobs_email_queue_api_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1778284800000,
+      "tag": "0017_application_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1778366400000,
+      "tag": "0018_exam_entitlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1785859200000,
+      "tag": "0019_transaction_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1785945600000,
+      "tag": "0020_certdrill_exam_entitlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1786032000000,
+      "tag": "0021_transaction_orders_created_at_id_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1786118400000,
+      "tag": "0022_rate_limit_buckets",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1786204800000,
+      "tag": "0023_background_leases",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1786291200000,
+      "tag": "0024_integrity_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1786377957000,
+      "tag": "0025_platform_runtime_cutover",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1786377957001,
+      "tag": "0026_operational_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1786377957002,
+      "tag": "0027_remove_unused_exam_placeholder",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1786377957003,
+      "tag": "0028_transaction_billing_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1786377957004,
+      "tag": "0029_subscription_event_dedupe",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1786377957005,
+      "tag": "0030_checkout_intent_idempotency",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1786377957006,
+      "tag": "0031_billing_reconciliation_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1786377957007,
+      "tag": "0032_account_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1786377957008,
+      "tag": "0033_metered_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1786377957009,
+      "tag": "0034_account_closure_archive_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1786377957010,
+      "tag": "0035_archived_invoice_reversals",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1786377957011,
+      "tag": "0036_acoustic_firebird",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1786377957012,
+      "tag": "0037_tan_pretty_boy",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1786377957013,
+      "tag": "0038_petite_power_pack",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1786377957014,
+      "tag": "0039_archive_optional_refund_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1786377957015,
+      "tag": "0040_worried_lila_cheney",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1786377957016,
+      "tag": "0041_full_product_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1792440365892,
+      "tag": "0042_pg_boss_cutover",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1792442234374,
+      "tag": "0043_neutral_outbox_dispatch",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1792482850134,
+      "tag": "0044_user_date_time_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1792780833203,
+      "tag": "0045_email_template_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1793387195813,
+      "tag": "0046_two_factor_lockout_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1793388787133,
+      "tag": "0047_user_dodo_customer_id",
+      "breakpoints": true
+    }
+  ]
+}

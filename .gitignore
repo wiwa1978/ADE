@@ -1,0 +1,41 @@
+node_modules
+.worktrees/
+.superpowers/
+/logs/
+/runtime-logs/
+runtime-logs/
+reports/
+coverage/
+.local-storage/
+.next/
+dist/
+*.log
+apps/*/runtime-logs/
+apps/*/tests/.reports/
+apps/*/tests/.tmp-vitest-report.json
+apps/*/playwright-report/
+apps/*/test-results/
+apps/*/test-results/**
+apps/*/.next/
+apps/*/.next-*/
+apps/*/dist/
+apps/*/coverage/
+apps/*/.local-storage/
+
+# Generated Bicep build output
+infra/*.json
+!infra/*.parameters.example.json
+
+# Environment files (secrets)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Local foundation upgrade backups
+.foundation-upgrades/
+
+# macOS Finder metadata
+.DS_Store

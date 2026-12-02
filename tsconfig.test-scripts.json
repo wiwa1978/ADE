@@ -1,0 +1,33 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "scripts/run-postgres-tests.ts",
+    "scripts/check-secrets.ts",
+    "scripts/check-billing-config.ts",
+    "scripts/configure-job-worker.ts",
+    "scripts/migrate-job-queue.ts",
+    "apps/api/tests/support/database.ts",
+    "scripts/foundation-manifest.ts",
+    "scripts/upgrade-foundation.ts",
+    "scripts/verify-container-image.ts",
+    "scripts/verify-database-restore.ts",
+    "scripts/verify-dodo-webhook.ts",
+    "scripts/verify-azure-operations.ts",
+    "scripts/last-production-release.ts",
+    "scripts/production-deploy-scope.ts",
+    "scripts/check-platform-drift.ts",
+    "apps/api/scripts/financial-retention.ts",
+    "scripts/verify-backport-upgrade.ts"
+  ]
+}

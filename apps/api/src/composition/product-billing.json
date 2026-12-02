@@ -1,0 +1,142 @@
+{
+  "$schema": "./billing-config.schema.json",
+  "version": 1,
+  "enabled": true,
+  "mode": "credits",
+  "maxCredits": 10000,
+  "developmentBypass": false,
+  "features": {
+    "notes.read": {
+      "name": "Read notes",
+      "free": "Available to every authenticated account"
+    },
+    "notes.preview": {
+      "name": "Preview a note",
+      "credits": 1
+    },
+    "notes.export": {
+      "name": "Export a note",
+      "credits": 3
+    }
+  },
+  "subscriptions": {
+    "bronze": {
+      "price": 1000,
+      "currency": "EUR",
+      "interval": "month",
+      "providerProductIds": {
+        "dodo": {
+          "test_mode": "pdt_0NkioAYLMGksqZtDhLXGA"
+        }
+      },
+      "includes": [
+        "notes.preview"
+      ]
+    },
+    "silver": {
+      "price": 2500,
+      "currency": "EUR",
+      "interval": "month",
+      "providerProductIds": {
+        "dodo": {
+          "test_mode": "pdt_0NkioAab5uELkXMGi8T7F"
+        }
+      },
+      "inherits": [
+        "bronze"
+      ],
+      "includes": [
+        "notes.export"
+      ]
+    },
+    "gold": {
+      "price": 5000,
+      "currency": "EUR",
+      "interval": "month",
+      "providerProductIds": {
+        "dodo": {
+          "test_mode": "pdt_0NkioAcnp3bOBNvazFR7y"
+        }
+      },
+      "inherits": [
+        "silver"
+      ]
+    }
+  },
+  "creditPackages": {
+    "starter": {
+      "name": "Starter credits",
+      "credits": 5,
+      "price": 500,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": {
+          "test_mode": "pdt_0NkioAPBxU4NKmFYXcjqo"
+        }
+      }
+    },
+    "advanced": {
+      "name": "Advanced credits",
+      "credits": 10,
+      "price": 1000,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": {
+          "test_mode": "pdt_0NkioARiMUT4Q1jXQPqZF"
+        }
+      }
+    },
+    "pro": {
+      "name": "Pro credits",
+      "credits": 25,
+      "price": 2500,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": {
+          "test_mode": "pdt_0NkioATqYziYInEZ4cwFQ"
+        }
+      }
+    },
+    "max": {
+      "name": "Max credits",
+      "credits": 50,
+      "price": 5000,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": {
+          "test_mode": "pdt_0NkioAW6Ke3fUtKNtnw16"
+        }
+      }
+    }
+  },
+  "transactions": {
+    "exportUnlock": {
+      "name": "Unlimited note exports",
+      "price": 1500,
+      "currency": "EUR",
+      "includes": [
+        "notes.export"
+      ]
+    }
+  },
+  "payments": {
+    "provider": "dodo",
+    "environment": "test_mode",
+    "liveApproved": false,
+    "dodo": {
+      "test_mode": {
+        "brands": {
+          "credits": "bus_0NjwOIqJas23wqi7I8PKY",
+          "subscriptions": "brnd_0NkektvcLn6O8e4Xusuvz",
+          "transactions": "brnd_0NkekyIEbYi9v452YxAZC"
+        },
+        "webhookId": "ep_3Hj0qyHf785W4Tkr8kBb0DMaPVr",
+        "historicalProductIds": {}
+      },
+      "live_mode": {
+        "brands": {},
+        "historicalProductIds": {}
+      }
+    }
+  }
+}

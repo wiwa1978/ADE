@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - dev
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    # The repository's self-hosted runner, so CI does not depend on GitHub-hosted minutes.
+    runs-on: [self-hosted, Linux, X64, home]
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: saas_platform_test
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d saas_platform_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      APP_URL: http://127.0.0.1:3100
+      API_URL: http://127.0.0.1:8787
+      ADMIN_APP_URL: http://127.0.0.1:3101
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:3100
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8787
+      NEXT_PUBLIC_APP_NAME: SaaS Platform Test
+      NEXT_PUBLIC_MAIN_APP_URL: http://127.0.0.1:3100
+      BETTER_AUTH_SECRET: test-better-auth-secret-at-least-16
+      JWT_SECRET: test-jwt-secret-at-least-16
+      JWT_ISSUER: api-test
+      JWT_AUDIENCE: test-clients
+      ADMIN_ALLOWLIST: owner@example.test,admin@example.test
+      AZURE_PRIVACY_EXPORT_STORAGE_CONNECTION_STRING: UseDevelopmentStorage=true
+      AZURE_PRIVACY_EXPORT_STORAGE_CONTAINER: privacy-exports
+      DODO_PAYMENTS_API_KEY: test-dodo-api-key
+      DODO_PAYMENTS_WEBHOOK_SECRET: test-dodo-webhook-secret
+      # Browser-test servers get ports of their own: other repositories' CI jobs can run on the
+      # same self-hosted machine (WattsInsight uses 43100-48788, TMRW-Cloud 23210-28891).
+      E2E_WEB_PORT: "33100"
+      E2E_ADMIN_PORT: "33101"
+      E2E_API_PORT: "38787"
+      E2E_WORKER_HEALTH_PORT: "38788"
+
+    steps:
+      - name: Point database URLs at the mapped Postgres port
+        run: |
+          url="postgresql://postgres:postgres@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/saas_platform_test"
+          {
+            echo "DATABASE_URL=$url"
+            echo "MIGRATION_DATABASE_URL=$url"
+            echo "TEST_DATABASE_URL=$url"
+          } >> "$GITHUB_ENV"
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.13.0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.9
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Detect affected container builds
+        id: build-scope
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            before_sha="$PR_BASE_SHA"
+          else
+            before_sha="$(bun scripts/last-production-release.ts)"
+          fi
+          if [[ -z "$before_sha" ]] || ! git cat-file -e "${before_sha}^{commit}" 2>/dev/null; then
+            before_sha="$(git hash-object -t tree /dev/null)"
+          fi
+          git diff --no-renames --name-only "$before_sha" "$GITHUB_SHA" | bun scripts/production-deploy-scope.ts >> "$GITHUB_OUTPUT"
+
+      - name: Run migrations
+        run: bun run db:migrate
+
+      - name: Run CI checks
+        run: bun run test:ci
+
+      - name: Run PostgreSQL integration tests
+        run: bun run test:integration:postgres
+
+      - name: Verify an existing boilerplate database upgrade
+        run: bun run test:upgrade
+
+      - name: Rehearse database backup restore
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: bun run test:backup-restore
+
+      - name: Install Playwright Chromium
+        run: bunx playwright install chromium
+
+      - name: Run authenticated admin system tests
+        run: bun run test:e2e:admin:system
+
+      - name: Build and verify api production container
+        if: steps.build-scope.outputs.deploy_api == 'true'
+        run: |
+          docker build --file apps/api/Dockerfile --tag "saas-platform-api-ci:${GITHUB_SHA}" .
+          bun scripts/verify-container-image.ts "saas-platform-api-ci:${GITHUB_SHA}" api
+
+      - name: Build and verify web production container
+        if: steps.build-scope.outputs.deploy_web == 'true'
+        run: |
+          docker build --file apps/web/Dockerfile --tag "saas-platform-web-ci:${GITHUB_SHA}" .
+          bun scripts/verify-container-image.ts "saas-platform-web-ci:${GITHUB_SHA}" web
+
+      - name: Build and verify admin production container
+        if: steps.build-scope.outputs.deploy_admin == 'true'
+        run: |
+          docker build --file apps/admin/Dockerfile --tag "saas-platform-admin-ci:${GITHUB_SHA}" .
+          bun scripts/verify-container-image.ts "saas-platform-admin-ci:${GITHUB_SHA}" admin
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+            apps/admin/playwright-report
+            apps/admin/test-results
+          if-no-files-found: ignore
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        with:
+          name: coverage
+          path: |
+            apps/api/coverage
+            apps/web/coverage
+            apps/admin/coverage
+            packages/frontend-shared/coverage
+          if-no-files-found: ignore

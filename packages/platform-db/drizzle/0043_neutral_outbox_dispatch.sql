@@ -1,0 +1,1 @@
+ALTER TABLE "background_events" RENAME COLUMN "inngest_event_id" TO "dispatch_id";

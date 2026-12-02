@@ -1,0 +1,52 @@
+{
+  "name": "@apps/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node --enable-source-maps src/server.ts",
+    "dev:worker": "tsx watch src/worker.ts",
+    "start:worker": "node --enable-source-maps src/worker.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "test:integration": "node -e \"const value=process.env.TEST_DATABASE_URL?.trim(); if(!value){console.error('TEST_DATABASE_URL is required for PostgreSQL integration tests'); process.exit(1);}\" && vitest run --config vitest.integration.config.ts",
+    "test:e2e:fixtures": "bun scripts/e2e-fixtures.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1000.0",
+    "@azure/identity": "^4.14.1",
+    "@azure/storage-blob": "^12.34.0",
+    "@better-auth/core": "1.7.22",
+    "@better-auth/passkey": "1.7.22",
+    "@dodopayments/better-auth": "^1.6.7",
+    "@hono/node-server": "^2.1.7",
+    "@platform/auth-core": "*",
+    "@platform/contracts": "*",
+    "@platform/email-core": "*",
+    "@platform/module-contracts": "workspace:*",
+    "@platform/payments-core": "*",
+    "@platform/platform-db": "*",
+    "better-auth": "1.7.22",
+    "cron-parser": "5.10.4",
+    "dodopayments": "^2.62.0",
+    "dotenv": "^17.4.2",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.18",
+    "pg-boss": "12.38.2",
+    "pino": "^9.14.0",
+    "postgres": "^3.4.9",
+    "zod": "^4.6.7",
+    "@platform/auth-shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/ws": "8.18.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "ws": "8.22.2"
+  }
+}

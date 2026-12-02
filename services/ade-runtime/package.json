@@ -1,0 +1,22 @@
+{
+  "name": "ade-runtime",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "start": "node runtime/server.ts",
+    "postinstall": "node scripts/fix-node-pty-permissions.ts",
+    "test": "node --test runtime/*.test.ts"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "file:runtime/vendor/earendil-works-chord-1.5.2.tgz",
+    "@earendil-works/pi-ai": "file:runtime/vendor/earendil-works-pi-ai-1.5.2.tgz",
+    "@earendil-works/pi-codemode": "file:runtime/vendor/earendil-works-pi-codemode-1.5.2.tgz",
+    "@earendil-works/pi-durable": "file:runtime/vendor/earendil-works-pi-durable-1.5.2.tgz",
+    "@earendil-works/pi-schema": "file:runtime/vendor/earendil-works-pi-schema-1.5.2.tgz",
+    "@earendil-works/pi-telemetry": "file:runtime/vendor/earendil-works-pi-telemetry-1.5.2.tgz",
+    "node-pty": "^1.1.0",
+    "zod": "^4.6.7"
+  }
+}

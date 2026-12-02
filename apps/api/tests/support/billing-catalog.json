@@ -1,0 +1,145 @@
+{
+  "$schema": "./billing-config.schema.json",
+  "version": 1,
+  "enabled": true,
+  "mode": "subscriptions",
+  "maxCredits": 10000,
+  "payments": {
+    "provider": "dodo",
+    "environment": "test_mode",
+    "liveApproved": false,
+    "dodo": {
+      "test_mode": {
+        "brands": {
+          "credits": "bus_Fixture1",
+          "subscriptions": "brnd_Fixture2",
+          "transactions": "brnd_Fixture3"
+        },
+        "historicalProductIds": {}
+      },
+      "live_mode": {
+        "brands": {},
+        "historicalProductIds": {}
+      }
+    }
+  },
+  "features": {
+    "notes.read": {
+      "name": "Read notes",
+      "free": "Every signed-in account"
+    },
+    "notes.preview": {
+      "name": "Preview",
+      "credits": 1
+    },
+    "notes.export": {
+      "name": "Export",
+      "credits": 3
+    }
+  },
+  "subscriptions": {
+    "ProMonthly": {
+      "price": 799,
+      "currency": "EUR",
+      "interval": "month",
+      "providerProductIds": {
+        "dodo": "pdt_Fixture4"
+      },
+      "popular": true,
+      "highlights": [
+        "Preview notes",
+        "Export notes"
+      ],
+      "includes": [
+        "notes.preview",
+        "notes.export"
+      ]
+    },
+    "ProYearly": {
+      "price": 7990,
+      "currency": "EUR",
+      "interval": "year",
+      "providerProductIds": {
+        "dodo": "pdt_Fixture5"
+      },
+      "popular": false,
+      "highlights": [
+        "Preview notes",
+        "Export notes"
+      ],
+      "includes": [
+        "notes.preview",
+        "notes.export"
+      ],
+      "inherits": [
+        "ProMonthly"
+      ]
+    }
+  },
+  "creditPackages": {
+    "starter": {
+      "credits": 5,
+      "price": 500,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": "pdt_Fixture6"
+      },
+      "bonus": 0,
+      "popular": false
+    },
+    "advanced": {
+      "credits": 10,
+      "price": 1000,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": "pdt_Fixture7"
+      },
+      "bonus": 0,
+      "popular": true
+    },
+    "pro": {
+      "credits": 25,
+      "price": 2500,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": "pdt_Fixture8"
+      },
+      "bonus": 0,
+      "popular": false
+    },
+    "max": {
+      "credits": 50,
+      "price": 5000,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": "pdt_Fixture9"
+      },
+      "bonus": 0,
+      "popular": false
+    }
+  },
+  "transactions": {
+    "starterContent": {
+      "price": 500,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": "pdt_Fixture10"
+      },
+      "active": true,
+      "fulfillmentType": "entitlement",
+      "name": "Starter content access",
+      "description": "One durable entitlement for the starter content product."
+    },
+    "premiumContent": {
+      "price": 1000,
+      "currency": "EUR",
+      "providerProductIds": {
+        "dodo": "pdt_Fixture11"
+      },
+      "active": true,
+      "fulfillmentType": "entitlement",
+      "name": "Premium content access",
+      "description": "One durable entitlement for the premium content product."
+    }
+  }
+}

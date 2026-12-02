@@ -1,0 +1,11 @@
+{
+  "advisories": [
+    {
+      "id": "GHSA-g3hv-75wg-m249",
+      "package": "minimatch",
+      "owner": "platform",
+      "reason": "Used by ESLint and Redocly tooling; the fix needs minimatch 11, a major upgrade typescript-estree does not accept yet. Patterns come from our own config, not users.",
+      "expiresAt": "2027-05-01"
+    }
+  ]
+}

@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "subscriptions",
+        "credits",
+        "transactions"
+      ]
+    },
+    "maxCredits": {
+      "default": 10000,
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 99999999
+    },
+    "developmentBypass": {
+      "default": false,
+      "type": "boolean"
+    },
+    "payments": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "provider": {
+          "default": "dodo",
+          "type": "string",
+          "const": "dodo"
+        },
+        "environment": {
+          "default": "test_mode",
+          "type": "string",
+          "enum": [
+            "test_mode",
+            "live_mode"
+          ]
+        },
+        "liveApproved": {
+          "default": false,
+          "type": "boolean"
+        },
+        "dodo": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "test_mode": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "brands": {
+                  "default": {},
+                  "type": "object",
+                  "properties": {
+                    "credits": {
+                      "type": "string",
+                      "pattern": "^(brnd|bus)_[A-Za-z0-9]+$"
+                    },
+                    "subscriptions": {
+                      "type": "string",
+                      "pattern": "^(brnd|bus)_[A-Za-z0-9]+$"
+                    },
+                    "transactions": {
+                      "type": "string",
+                      "pattern": "^(brnd|bus)_[A-Za-z0-9]+$"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "webhookId": {
+                  "type": "string",
+                  "pattern": "^ep_[A-Za-z0-9]+$"
+                },
+                "historicalProductIds": {
+                  "default": {},
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^pdt_[A-Za-z0-9]+$"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "live_mode": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "brands": {
+                  "default": {},
+                  "type": "object",
+                  "properties": {
+                    "credits": {
+                      "type": "string",
+                      "pattern": "^(brnd|bus)_[A-Za-z0-9]+$"
+                    },
+                    "subscriptions": {
+                      "type": "string",
+                      "pattern": "^(brnd|bus)_[A-Za-z0-9]+$"
+                    },
+                    "transactions": {
+                      "type": "string",
+                      "pattern": "^(brnd|bus)_[A-Za-z0-9]+$"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "webhookId": {
+                  "type": "string",
+                  "pattern": "^ep_[A-Za-z0-9]+$"
+                },
+                "historicalProductIds": {
+                  "default": {},
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^pdt_[A-Za-z0-9]+$"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "features": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "free": {
+            "type": "string",
+            "minLength": 1
+          },
+          "credits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99999999,
+            "description": "Cost per successful use in credits; 0 makes the feature available without payment in credits mode."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "subscriptions": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99999999
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "providerProductIds": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^pdt_[A-Za-z0-9]+$"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "test_mode": {
+                      "type": "string",
+                      "pattern": "^pdt_[A-Za-z0-9]+$"
+                    },
+                    "live_mode": {
+                      "type": "string",
+                      "pattern": "^pdt_[A-Za-z0-9]+$"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "month",
+              "year"
+            ]
+          },
+          "popular": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includes": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            }
+          },
+          "inherits": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            }
+          },
+          "highlights": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "price",
+          "currency",
+          "interval"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "creditPackages": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99999999
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "providerProductIds": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^pdt_[A-Za-z0-9]+$"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "test_mode": {
+                      "type": "string",
+                      "pattern": "^pdt_[A-Za-z0-9]+$"
+                    },
+                    "live_mode": {
+                      "type": "string",
+                      "pattern": "^pdt_[A-Za-z0-9]+$"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "credits": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 99999999
+          },
+          "bonus": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99999999
+          },
+          "popular": {
+            "default": false,
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "price",
+          "currency",
+          "credits"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "transactions": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99999999
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "providerProductIds": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^pdt_[A-Za-z0-9]+$"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "test_mode": {
+                      "type": "string",
+                      "pattern": "^pdt_[A-Za-z0-9]+$"
+                    },
+                    "live_mode": {
+                      "type": "string",
+                      "pattern": "^pdt_[A-Za-z0-9]+$"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "active": {
+            "default": true,
+            "type": "boolean"
+          },
+          "fulfillmentType": {
+            "default": "entitlement",
+            "type": "string",
+            "const": "entitlement"
+          },
+          "includes": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            }
+          }
+        },
+        "required": [
+          "price",
+          "currency",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "enabled",
+    "mode",
+    "features"
+  ],
+  "additionalProperties": false
+}

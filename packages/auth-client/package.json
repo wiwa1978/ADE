@@ -1,0 +1,28 @@
+{
+  "name": "@platform/auth-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./web-user": "./src/web-user.ts",
+    "./web-admin": "./src/web-admin.ts",
+    "./mobile": "./src/mobile.ts",
+    "./mobile-storage": "./src/mobile-storage.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@better-auth/passkey": "1.7.22",
+    "@dodopayments/better-auth": "^1.6.7",
+    "@platform/contracts": "workspace:*",
+    "better-auth": "1.7.22",
+    "@platform/auth-shared": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.12"
+  }
+}
