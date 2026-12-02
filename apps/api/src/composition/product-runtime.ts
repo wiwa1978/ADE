@@ -34,7 +34,7 @@ export function createProductRuntime(services: PlatformServices): readonly Platf
       resolveCapabilities: services.capabilityService.resolveForUser,
       routes: [
         { id: "notes", mountPath: "/api/v1/notes", access: "user", router, entitlements: productCatalog.entitlements },
-        { id: "ade", mountPath: "/api/ade", access: "user", router: adeProxyRouter, entitlements: productCatalog.entitlements },
+        { id: "ade", mountPath: "/api/ade", access: "user", router: adeProxyRouter, entitlements: [] },
       ],
     },
   ];
