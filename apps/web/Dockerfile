@@ -37,6 +37,8 @@ FROM dependencies AS build
 ENV NEXT_PUBLIC_APP_URL=https://build.invalid
 ENV NEXT_PUBLIC_APP_NAME=Build
 
+COPY packages/ade-blueprints ./packages/ade-blueprints
+COPY packages/ade-protocol ./packages/ade-protocol
 COPY packages/auth-client ./packages/auth-client
 COPY packages/auth-shared ./packages/auth-shared
 COPY packages/contracts ./packages/contracts

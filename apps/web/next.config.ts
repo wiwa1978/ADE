@@ -24,6 +24,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  transpilePackages: ["@ade/protocol", "@ade/blueprints"],
   outputFileTracingRoot: repositoryRoot,
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
