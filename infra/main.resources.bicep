@@ -41,6 +41,7 @@ param publicAdminUrl string
 param publicApiUrl string
 param publicWebName string
 param publicAdminName string
+param adeRuntimeImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
 @minLength(3)
 @description('Email address that receives Azure Monitor production alerts through the shared action group.')
@@ -58,6 +59,7 @@ var containerAppsEnvironmentName = take('${normalizedName}-cae', 60)
 var apiAppName = take('${normalizedName}-api', 32)
 var webAppName = take('${normalizedName}-web', 32)
 var adminAppName = take('${normalizedName}-admin', 32)
+var adeRuntimeAppName = take('${normalizedName}-runtime', 32)
 var apiRegistryIdentityName = take('${normalizedName}-api-acr-pull', 128)
 var webRegistryIdentityName = take('${normalizedName}-web-acr-pull', 128)
 var adminRegistryIdentityName = take('${normalizedName}-admin-acr-pull', 128)
@@ -223,6 +225,10 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'AZURE_PRIVACY_EXPORT_STORAGE_CONTAINER'
               value: privacyExportContainerName
+            }
+            {
+              name: 'INTERNAL_ADE_URL'
+              value: 'http://${adeRuntimeAppName}'
             }
           ]
           probes: enableContainerAppProbes ? [
@@ -561,11 +567,82 @@ resource elevatedFiveHundredAlerts 'Microsoft.Insights/metricAlerts@2018-03-01' 
   }
 }]
 
+resource adeRuntimeApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: adeRuntimeAppName
+  location: location
+  tags: tags
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${apiRegistryIdentity.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: containerAppsEnvironment.id
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: false
+        targetPort: 4319
+        transport: 'auto'
+      }
+      registries: [
+        {
+          server: acr.properties.loginServer
+          identity: apiRegistryIdentity.id
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'ade-runtime'
+          image: adeRuntimeImage
+          resources: {
+            cpu: json('1.0')
+            memory: '2Gi'
+          }
+          env: [
+            {
+              name: 'NODE_ENV'
+              value: 'production'
+            }
+            {
+              name: 'ADE_RUNTIME_HOST'
+              value: '0.0.0.0'
+            }
+            {
+              name: 'ADE_RUNTIME_PORT'
+              value: '4319'
+            }
+            {
+              name: 'ADE_TRUST_PROXY'
+              value: 'true'
+            }
+            {
+              name: 'ADE_STATE_DIR'
+              value: '/data/ade-state'
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 1
+        maxReplicas: 1
+      }
+    }
+  }
+  dependsOn: [
+    apiRegistryAcrPull
+  ]
+}
+
 output acrName string = acr.name
 output acrLoginServer string = acr.properties.loginServer
 output apiAppName string = apiApp.name
 output webAppName string = webApp.name
 output adminAppName string = adminApp.name
+output adeRuntimeAppName string = adeRuntimeApp.name
 output applicationStorageAccountName string = applicationStorage.outputs.accountName
 output privacyExportStorageAccountName string = applicationStorage.outputs.accountName
 output privacyExportStorageContainerName string = applicationStorage.outputs.privacyExportContainerName

@@ -1,14 +1,14 @@
 targetScope = 'subscription'
 
 @description('Azure region for all resources.')
-param location string = 'germanywestcentral'
+param location string = 'swedencentral'
 
 @description('Name of the resource group to create or update.')
-param resourceGroupName string = 'RG-SaaSPlatform'
+param resourceGroupName string = 'RG-ADE'
 
 @maxLength(26)
 @description('Base application name used to derive Azure resource names and tags.')
-param appName string = 'saas-platform'
+param appName string = 'ade'
 
 @maxLength(32)
 @description('Deployment environment name used in tags and environment-specific configuration.')
@@ -25,7 +25,7 @@ param postgresRuntimeLogin string
 param postgresRuntimePassword string
 
 @description('External PostgreSQL database name.')
-param postgresDatabaseName string = 'saas-platform'
+param postgresDatabaseName string = 'ade'
 
 @description('Container image for the API app.')
 param apiImage string
@@ -39,11 +39,14 @@ param webImage string
 @description('Container image for the admin app.')
 param adminImage string
 
+@description('Container image for the internal ADE runtime app.')
+param adeRuntimeImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
 param publicWebUrl string = ''
 param publicAdminUrl string = ''
 param publicApiUrl string = ''
-param publicWebName string = 'SaaS Platform'
-param publicAdminName string = 'SaaS Platform Admin'
+param publicWebName string = 'ADE'
+param publicAdminName string = 'ADE Admin'
 
 @minLength(3)
 @description('Email address that receives Azure Monitor production alerts through the shared action group.')
@@ -75,6 +78,7 @@ module resources 'main.resources.bicep' = {
     enableContainerAppProbes: enableContainerAppProbes
     webImage: webImage
     adminImage: adminImage
+    adeRuntimeImage: adeRuntimeImage
     publicWebUrl: publicWebUrl
     publicAdminUrl: publicAdminUrl
     publicApiUrl: publicApiUrl
@@ -88,6 +92,7 @@ output acrName string = resources.outputs.acrName
 output acrLoginServer string = resources.outputs.acrLoginServer
 output apiAppName string = resources.outputs.apiAppName
 output webAppName string = resources.outputs.webAppName
+output adeRuntimeAppName string = resources.outputs.adeRuntimeAppName
 output adminAppName string = resources.outputs.adminAppName
 output applicationStorageAccountName string = resources.outputs.applicationStorageAccountName
 output privacyExportStorageAccountName string = resources.outputs.privacyExportStorageAccountName
