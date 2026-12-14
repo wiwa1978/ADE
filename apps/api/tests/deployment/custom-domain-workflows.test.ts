@@ -259,6 +259,7 @@ describe("SaaS Platform production deployment", () => {
     const infraWorkflow = readWorkflow("deploy-production-infra.yml");
 
     expect(compose).toContain("APP_DEPLOYMENT_ENVIRONMENT: development");
+    expect(compose).toContain("COOKIE_DOMAIN: ${COOKIE_DOMAIN:-wauters.dev}");
     expect(compose).toContain('ADMIN_PORTAL_TOTP_REQUIRED: "false"');
     expect(getStep(deployWorkflow, "Deploy API image")).toContain("APP_DEPLOYMENT_ENVIRONMENT=production");
     expect(getStep(infraWorkflow, "Configure API environment variables")).toContain("APP_DEPLOYMENT_ENVIRONMENT=production");
