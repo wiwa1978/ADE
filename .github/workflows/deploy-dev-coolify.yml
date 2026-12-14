@@ -55,13 +55,13 @@ jobs:
             exit 1
           fi
           if [[ -n "${APP_UUID}" && -n "${TARGET_BRANCH}" ]]; then
-            curl --fail-with-body -sS -X PATCH "${BASE_URL}/api/v1/applications/${APP_UUID}" \
+            curl --noproxy '*' --fail-with-body -sS -X PATCH "${BASE_URL}/api/v1/applications/${APP_UUID}" \
               -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" \
               -H "Content-Type: application/json" \
               -d "$(jq -cn --arg branch "${TARGET_BRANCH}" --arg sha "${TARGET_SHA}" '{git_branch: $branch, git_commit_sha: $sha}')"
             echo
           fi
-          result="$(curl --fail-with-body -sS -X POST "${COOLIFY_WEBHOOK_URL}" \
+          result="$(curl --noproxy '*' --fail-with-body -sS -X POST "${COOLIFY_WEBHOOK_URL}" \
             -H "Authorization: Bearer ${COOLIFY_API_TOKEN}")"
           deployment_uuid="$(jq -er '.deployments[0].deployment_uuid' <<< "${result}")"
           echo "deployment_uuid=${deployment_uuid}" >> "${GITHUB_OUTPUT}"
@@ -81,7 +81,7 @@ jobs:
           fi
           BASE_URL="${COOLIFY_WEBHOOK_URL%%/api/v1/*}"
           for attempt in {1..90}; do
-            result="$(curl --fail-with-body -sS \
+            result="$(curl --noproxy '*' --fail-with-body -sS \
               -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" \
               "${BASE_URL}/api/v1/deployments/${DEPLOYMENT_UUID}")"
             status="$(jq -er '.status' <<< "${result}")"
@@ -96,7 +96,7 @@ jobs:
                 fi
                 if [[ "${COOLIFY_WEBHOOK_URL}" =~ [?\&]uuid=([^\&]+) ]]; then
                   app_uuid="${BASH_REMATCH[1]}"
-                  app="$(curl --fail-with-body -sS -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" "${BASE_URL}/api/v1/applications/${app_uuid}")"
+                  app="$(curl --noproxy '*' --fail-with-body -sS -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" "${BASE_URL}/api/v1/applications/${app_uuid}")"
                   jq -c '{git_branch, git_commit_sha, build_pack, docker_compose_location, status}' <<< "${app}"
                 fi
                 exit 0 ;;

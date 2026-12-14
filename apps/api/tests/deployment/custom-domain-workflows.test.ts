@@ -212,6 +212,7 @@ describe("SaaS Platform production deployment", () => {
     expect(workflow).toContain("branches:\n      - main");
     expect(workflow).not.toContain("      - dev");
     expect(workflow).toContain("runs-on: [self-hosted, Linux, X64, home]");
+    expect(workflow).toContain("--noproxy '*'");
     expect(workflow).toContain("/api/v1/deployments/${DEPLOYMENT_UUID}");
     expect(workflow).toContain("failed|cancelled");
     expect(workflow).toContain("finished)");
