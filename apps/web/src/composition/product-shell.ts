@@ -8,6 +8,6 @@ export const productHomePath = "/dashboard";
 
 /** Page metadata for the signed-in customer pages. */
 export const productShellMetadata = {
-  title: "Dashboard - Notes",
-  description: "Notes customer dashboard",
+  title: "ADE",
+  description: "ADE workspace",
 };
