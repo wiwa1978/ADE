@@ -1,4 +1,4 @@
-import { Activity, Bell, Bike, Boxes, Cable, CalendarDays, ChartNoAxesCombined, FileText, GitCompareArrows, HeartPulse, LayoutDashboard, LucideIcon, Map, Package, Route, Settings, ShoppingCart, SlidersHorizontal, Trophy, Wallet } from "lucide-react";
+import { Activity, Bell, Bike, Boxes, Cable, CalendarDays, ChartNoAxesCombined, FileText, GitCompareArrows, HeartPulse, LayoutDashboard, LucideIcon, Map, Package, Route, Settings, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, Wallet } from "lucide-react";
 import { resolveProductAccountNavigation, resolveProductNavigation } from "@platform/module-contracts";
 
 import { productWebContributions } from "@/composition/product";
@@ -23,6 +23,7 @@ type BillingSurfaceConfig = {
 
 const productNavigationIcons: Record<string, LucideIcon> = {
   Activity,
+  Sparkles,
   Bell,
   Bike,
   Cable,

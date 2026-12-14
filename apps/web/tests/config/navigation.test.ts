@@ -24,10 +24,21 @@ describe("web navigation config", () => {
     ]);
   });
 
+  it("exposes ADE in the customer sidebar", () => {
+    expect(getBackendNavItems({})).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ title: "dashboard.nav.ade", url: "/ade" }),
+      ]),
+    );
+  });
+
   it("hides billing navigation when no billing surfaces are enabled", () => {
-    expect(getBackendNavItems({ billing: { creditSurfacesEnabled: false, subscriptionSurfacesEnabled: false } })).toEqual([
-      expect.objectContaining({ url: "/dashboard" }),
-    ]);
+    expect(getBackendNavItems({ billing: { creditSurfacesEnabled: false, subscriptionSurfacesEnabled: false } })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ url: "/dashboard" }),
+        expect.objectContaining({ url: "/ade" }),
+      ]),
+    );
   });
 
   it.each(["creditSurfacesEnabled", "subscriptionSurfacesEnabled", "transactionSurfacesEnabled"])("keeps billing out of the sidebar when %s is enabled", (surface) => {

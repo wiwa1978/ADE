@@ -114,6 +114,7 @@
     "loading": "Loading...",
     "nav": {
       "overview": "Overview",
+      "ade": "ADE Workspace",
       "analytics": "Analytics",
       "chat": "Chat",
       "settings": "Settings",

@@ -114,6 +114,7 @@
     "loading": "Chargement...",
     "nav": {
       "overview": "Vue d'ensemble",
+      "ade": "Espace de travail ADE",
       "analytics": "Analyses",
       "chat": "Chat",
       "settings": "Paramètres",
