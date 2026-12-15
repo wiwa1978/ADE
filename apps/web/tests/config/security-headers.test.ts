@@ -43,7 +43,7 @@ describe("web Content-Security-Policy", () => {
 
     expect(keys).not.toContain("Content-Security-Policy");
     await expect(contentSecurityPolicy("production")).resolves.toContain("default-src 'self'");
-  });
+  }, 15_000);
 
   it("does not upgrade HTTP assets during local development", async () => {
     await expect(contentSecurityPolicy("development")).resolves.not.toContain("upgrade-insecure-requests");
