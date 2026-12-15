@@ -41,7 +41,7 @@ export function IssuesPanel({
     return () => { cancelled = true }
   }, [projectId, tick])
 
-  if (!projectId) return <div className="ade-pane-empty"><p>This session isn't part of a project, so there are no issues to show.</p></div>
+  if (!projectId) return <div className="ade-pane-empty"><p>This session isn&apos;t part of a project, so there are no issues to show.</p></div>
   if (unlinked) return <div className="ade-pane-empty"><p>Link this project to a GitHub repository in its settings to see its issues here.</p></div>
 
   const q = query.trim().toLowerCase()

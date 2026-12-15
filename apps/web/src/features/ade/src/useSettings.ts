@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { z } from "zod"
-import { isAccentColor, paletteVariables, resolveAccentHex, type ColorPalette, type Theme } from "./appearance-palettes"
+import { isAccentColor, type ColorPalette, type Theme } from "./appearance-palettes"
 import { ReasoningLevelSchema } from "@ade/protocol"
 import { ensureGoogleFontLoaded } from "./appearance/fonts"
 import {
@@ -204,13 +204,13 @@ function readSettings(): { settings: Settings; error: string } {
   }
 }
 
-export function useSettings() {
+export function useSettings(hostTheme?: Exclude<Theme, "system">) {
   const [initial] = useState(readSettings)
   const [settings, setSettings] = useState(initial.settings)
   const [error, setError] = useState(initial.error)
   const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches)
 
-  const resolved = settings.theme === "system" ? (systemDark ? "dark" : "light") : settings.theme
+  const resolved = hostTheme ?? (settings.theme === "system" ? (systemDark ? "dark" : "light") : settings.theme)
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)")
     const onChange = () => setSystemDark(media.matches)
@@ -219,10 +219,11 @@ export function useSettings() {
   }, [])
   useEffect(() => {
     const root = document.documentElement
+    const appShell = document.querySelector<HTMLElement>(".ade-app-shell")
     setCurrentLanguage(settings.language)
     root.lang = getLanguageMeta(settings.language).bcp47
-    root.dataset.theme = resolved
-    root.style.colorScheme = resolved
+    if (!appShell) return
+
     const interfaceFont = settings.interfaceFont.trim()
       ? settings.interfaceFont
       : 'system-ui,-apple-system,"Segoe UI Variable","Segoe UI",sans-serif'
@@ -231,28 +232,22 @@ export function useSettings() {
       : '"SFMono-Regular",Menlo,Monaco,Consolas,"Liberation Mono",monospace'
     ensureGoogleFontLoaded(interfaceFont)
     ensureGoogleFontLoaded(codeFont)
-    // Interface size scales the whole app (most of the UI uses fixed pixel sizes), like zooming
-    // in an editor. Chat and code sizes are then divided by the zoom, so they land on exactly the
-    // pixel size chosen.
+    // Keep ADE typography preferences inside the embedded workspace; never mutate the host app.
     const zoom = settings.interfaceSize / 14
-    root.style.setProperty("--ui-zoom", String(zoom))
-    root.style.setProperty("zoom", zoom === 1 ? "" : String(zoom))
-    root.style.setProperty("--interface-font", interfaceFont)
-    root.style.setProperty("--interface-size", "14px")
-    root.style.setProperty("--input-size", "13px")
-    root.style.setProperty("--ui-scale", String(zoom))
-    root.style.setProperty("--content-size", `${settings.contentSize / zoom}px`)
-    root.style.setProperty("--code-font", codeFont)
-    root.style.setProperty("--code-size", `${settings.codeSize / zoom}px`)
-    root.style.setProperty("--content-width", `${settings.contentWidth / zoom}px`)
-    root.style.fontFamily = interfaceFont
-    root.style.fontSize = "14px"
-    root.dataset.highlightTheme = settings.highlightTheme
-    const activeAccent = resolveAccentHex(settings.accentColor, resolved)
-    if (activeAccent) root.dataset.accent = "on"
-    else delete root.dataset.accent
-    Object.entries(paletteVariables(settings.palette, resolved, settings.accentColor)).forEach(([name, value]) => root.style.setProperty(name, value))
-  }, [settings.language, settings.palette, settings.accentColor, resolved, settings.interfaceFont, settings.interfaceSize, settings.contentSize, settings.codeFont, settings.codeSize, settings.contentWidth, settings.highlightTheme])
+    appShell.style.setProperty("--ui-zoom", String(zoom))
+    appShell.style.zoom = zoom === 1 ? "" : String(zoom)
+    appShell.style.setProperty("--interface-font", interfaceFont)
+    appShell.style.setProperty("--interface-size", "14px")
+    appShell.style.setProperty("--input-size", "13px")
+    appShell.style.setProperty("--ui-scale", String(zoom))
+    appShell.style.setProperty("--content-size", `${settings.contentSize / zoom}px`)
+    appShell.style.setProperty("--code-font", codeFont)
+    appShell.style.setProperty("--code-size", `${settings.codeSize / zoom}px`)
+    appShell.style.setProperty("--content-width", `${settings.contentWidth / zoom}px`)
+    appShell.style.fontFamily = interfaceFont
+    appShell.style.fontSize = "14px"
+    appShell.dataset.highlightTheme = settings.highlightTheme
+  }, [settings.language, resolved, settings.interfaceFont, settings.interfaceSize, settings.contentSize, settings.codeFont, settings.codeSize, settings.contentWidth, settings.highlightTheme])
 
   const update = useCallback((patch: Partial<Settings>) => {
     if (patch.language) setCurrentLanguage(patch.language)

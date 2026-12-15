@@ -17,12 +17,7 @@ The worker shares API configuration. `WORKER_CONCURRENCY` defaults to 4 (range 1
 
 `WORKER_HEALTH_PORT` defaults to 8788. Private `/health` and `/ready` endpoints verify the database and return 503 during shutdown. SIGTERM/SIGINT stop native workers gracefully; active handlers have up to 25 seconds to finish before the process's 30-second shutdown deadline. Interrupted jobs recover through pg-boss supervision.
 
-Both Azure workflows reconcile a **separate worker container in the API Container App** using `scripts/configure-job-worker.ts`. It uses the API's immutable image, environment references and identities, private probes and at least one replica. Multiple replicas are supported by pg-boss. API and worker scale together; the same worker command can be deployed separately if independent scaling is needed.
-
-```sh
-az containerapp logs show --resource-group "$AZURE_RESOURCE_GROUP_NAME" \
-  --name "$API_APP_NAME" --container worker --type console --tail 100
-```
+Coolify runs the API and worker as separate Compose services from the same API image and environment. Deploy the Compose stack as a unit so the API and worker stay on the same commit and database configuration. Inspect worker output in Coolify's service logs or with `docker compose logs -f worker` on the deployment host.
 
 Logs include job/run identity and errors, without copying payloads. Operational activity records outcomes; failures to write that secondary activity are explicitly logged and do not repeat an otherwise successful business operation. Native pg-boss state remains the execution authority. Stored handler results retain only top-level numeric/boolean counters.
 
@@ -34,12 +29,7 @@ If startup reports **`pg-boss is not installed`**, the npm dependency is present
 
 `.github/scripts/provision-postgres-roles.sql` grants the migration role ownership of `pgboss`, and the runtime role only schema usage and table DML/sequence access, including future default privileges. Runtime clients use `migrate:false`, `createSchema:false` and `reindex:false`. Queues use the common native partition, not per-queue DDL. Never give a running worker migration credentials or schema CREATE privileges. Owner-only maintenance such as reindexing belongs to controlled database maintenance.
 
-For upgrades of an existing deployment, the app-release workflow supplies
-`POSTGRES_RUNTIME_LOGIN` to `db:migrate`; after native migration, the migration
-owner grants that role queue-schema usage, table DML, sequence access and default
-privileges. This does not require runtime passwords or grant runtime DDL rights.
-The release starts selected stopped Container Apps only after images, migrations
-and the worker configuration have been updated.
+For upgrades of an existing deployment, run `bun run db:migrate` with the migration identity before deploying the Compose stack. After native migration, the migration owner grants the runtime role queue-schema usage, table DML, sequence access and default privileges. This does not require runtime passwords or grant runtime DDL rights.
 
 Backups and restores must include **both `public` and `pgboss`**, including native schedules, instances and queue state. A full-database `pg_dump` includes both. Do not restore only application tables and assume queued work survived. After restoring, rerun role provisioning and migrations, then verify native queue state and worker readiness before opening writes.
 

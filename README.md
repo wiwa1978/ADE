@@ -8,7 +8,7 @@ A product-neutral SaaS foundation with a Hono API, Next.js customer and admin ap
 2. Install Bun 1.3.9 (the pinned CI/container version), then run `bun install --frozen-lockfile`.
 3. Copy `apps/{api,web,admin}/.env.example` to each application's `.env`. Create a **new database**, use your own URLs, and generate unique authentication secrets.
 4. Apply the committed migration chain: `MIGRATION_DATABASE_URL=postgresql://... bun run db:migrate`. Do not generate a replacement baseline over an existing database.
-5. Run `bun run dev` for API `8787`, worker health `8788`, web `3100`, and admin `3101`. The worker executes Postgres-backed scheduled and event-driven jobs; no external scheduler is required. Privacy exports need Azure Blob Storage or local Azurite; email needs Resend configuration.
+5. Run `bun run dev` for API `8787`, worker health `8788`, web `3100`, and admin `3101`. The worker executes Postgres-backed scheduled and event-driven jobs; no external scheduler is required. Privacy exports support Azure Blob, S3-compatible storage, or local Azurite; email needs Resend configuration.
 6. Run `bun run typecheck`, `bun run lint:strict`, and `bun run test` before adding product features.
 
 The committed migration chain supports both a new database and an upgrade of the original boilerplate. Historical migrations `0000`–`0025` are unchanged. New migrations contain only platform tables. An obsolete exam placeholder is removed only if empty; a derivative that put real data in it must first move that table into its own product migration lineage.
@@ -78,13 +78,11 @@ introduce ad-hoc US/browser-locale date formatting.
 
 ## Login domains and support error codes
 
-Use the configured custom-domain URLs for production sign-in. The web/admin
-apps redirect browser requests from their generated `*.azurecontainerapps.io`
-hostnames to `NEXT_PUBLIC_APP_URL`, preserving the locale, path and query.
-The API's `/login` and `/en|nl|fr/login` browser aliases redirect to the customer
-app; ordinary API routes and health probes are unchanged. Keep API CORS origins,
-Better Auth trusted origins and cookie settings aligned with the canonical
-frontend domains. Adding CORS origins alone does not solve cross-site cookies.
+Use the configured canonical public URLs for sign-in. The API's `/login` and
+`/en|nl|fr/login` browser aliases redirect to the customer app; ordinary API
+routes and health probes are unchanged. Keep API CORS origins, Better Auth
+trusted origins and cookie settings aligned with the canonical frontend domains.
+Adding CORS origins alone does not solve cross-site cookies.
 
 User-facing errors include a bracketed category, for example `[NETWORK_ERROR]`
 or `[INVALID_CREDENTIALS]`. API failures can also include `[API-request-id]`:
@@ -125,29 +123,17 @@ after securely setting `E2E_WEB_EMAIL` and `E2E_WEB_PASSWORD` in the environment
 Use a dedicated test account; the test signs in and loads and reloads the dashboard.
 The deployment must already be running, and its browser-facing API and cookie configuration must be valid.
 
-CI cancels superseded runs for the same pull request but preserves every `main` run used for release gating. Tests run before the scoped production-image builds so failures do not spend time building images; successful runs still verify every affected image. The API deploy stops any other active revision before updating, because each revision runs a worker and shares the database connection limit.
+CI cancels superseded runs for the same pull request and preserves `main` runs. Tests run before the scoped container-image builds so failures do not spend time building images; successful runs verify every affected image.
 
-Root dependency overrides pin patched Vite and MSAL Node releases. Azure Identity currently requests MSAL Node 6; the override uses 7.1.1 to fix its authorization-code advisory. MSAL 7 removes interactive `responseMode`, which this application's managed/default Azure credential paths do not set. Review the override when Azure Identity adopts the patched major version.
+The optional Azure Blob storage adapter uses Azure Identity; the pinned MSAL override is retained for that adapter. It is not part of the Coolify deployment path.
 
-## Production
+## Development deployment
 
-GitHub Actions includes manually dispatched Azure infrastructure provisioning, CI-gated app deployment, and operational verification. Configure your own protected `production` environment and Azure OIDC identity before dispatching workflows. The OIDC identity must be allowed to create the registry-scoped `AcrPush` assignment used by the app deployment workflow. Defaults are `RG-SaaSPlatform` and `saas-platform`; no existing deployment is connected automatically.
+Pushes to `main` trigger the Coolify development stack; the `dev` branch does not trigger a competing deployment. The GitHub workflow updates the configured Coolify application to the pushed commit and verifies the deployment. Set `DEV_PUBLIC_WEB_URL`, `DEV_PUBLIC_ADMIN_URL`, and `DEV_PUBLIC_API_URL` to the canonical public hostnames. If Cloudflare Access protects those hosts, the workflow accepts its login redirect as a reachable protected endpoint; Coolify's deployment status remains the origin deployment check.
 
-Required infrastructure inputs include Azure subscription/tenant/client IDs, PostgreSQL server/database, three distinct administrator/migration/runtime credentials, an operator alert email, and strong authentication/admin/reconciliation secrets. Email, OAuth, custom domains and billing credentials are configured for your project. Workflow environment blocks list the supported settings.
-
-Runtime database credentials must not have schema-changing privileges. Migration credentials are supplied only to migration steps. Container Apps use managed identities for ACR pulls and private Blob access. Deployment compares against the last successful application release, rebuilds only affected applications, preserves custom domains, verifies selected revisions and public CSP/API wiring, and reconciles a dedicated worker container alongside the API using the same image and secret references. Production deploys run on the self-hosted deployment runner; the Coolify dev webhook is pinned to the home runner that can reach its Tailscale address. In Coolify, browser auth uses the public API URL while server-side web/admin requests use the private Compose service address (`INTERNAL_API_URL=http://api:8787`); Azure keeps using the public API URL for server-side requests. Coolify dev allows admin TOTP enrollment without enforcement; Azure production explicitly retains the mandatory TOTP policy.
-
-Web and admin images receive `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_API_URL`, and their optional cross-app URL (`NEXT_PUBLIC_ADMIN_APP_URL` or `NEXT_PUBLIC_MAIN_APP_URL`) at **runtime**, not build time. Provide the public browser-reachable URLs and any optional server-only `INTERNAL_API_URL` to each deployment. Public values are sent to browsers and must never contain secrets. Frontend startup validates the configuration; an inaccessible or failing session API is reported as an error rather than silently redirecting to login. Build artifacts can therefore be reused with different settings, although the current Coolify and Azure pipelines still build their own images rather than promoting one registry digest.
-
-Compute portability does not remove external service requirements: PostgreSQL, configured email/payment providers, and private privacy-export object storage must still be reachable. Privacy exports default to Azure Blob; alternatively set `PRIVACY_EXPORT_STORAGE_PROVIDER=s3`, `S3_PRIVACY_EXPORT_BUCKET`, and `S3_PRIVACY_EXPORT_REGION` to use an S3-compatible service. Set `S3_PRIVACY_EXPORT_ENDPOINT` and `S3_PRIVACY_EXPORT_FORCE_PATH_STYLE=true` when required by the provider. The SDK uses its standard credential chain; production custom endpoints require HTTPS. Provision a private, encrypted bucket and least-privilege read/write/delete access. Switching providers does not copy outstanding exports: migrate their objects or let them expire before switching.
-
-Development deployments can also use Azure-compatible local blob storage with `AZURE_PRIVACY_EXPORT_STORAGE_CONNECTION_STRING` instead of an account URL and managed identity. Azure Blob in production still requires an account URL and managed identity.
-
-Pushes to `main` trigger the Coolify dev deployment; the `dev` branch does not trigger a competing release. The workflow requires GitHub repository variables `DEV_PUBLIC_WEB_URL`, `DEV_PUBLIC_ADMIN_URL`, and `DEV_PUBLIC_API_URL`; it checks the public login pages and API readiness after Coolify finishes.
+The repository no longer provisions or deploys an Azure production environment. Production hosting and operational procedures must be configured outside these workflows before use. PostgreSQL, email/payment providers, and private privacy-export object storage remain external service requirements. Privacy exports support Azure Blob and S3-compatible storage; local development can use Azurite via `AZURE_PRIVACY_EXPORT_STORAGE_CONNECTION_STRING`. S3 configuration uses `PRIVACY_EXPORT_STORAGE_PROVIDER=s3`, `S3_PRIVACY_EXPORT_BUCKET`, and `S3_PRIVACY_EXPORT_REGION`; set `S3_PRIVACY_EXPORT_ENDPOINT` and `S3_PRIVACY_EXPORT_FORCE_PATH_STYLE=true` when required. Switching providers does not copy outstanding exports: migrate their objects or let them expire before switching.
 
 Background execution uses **pg-boss**, backed only by PostgreSQL, with a dedicated worker and native queue/dead-letter/worker views in Admin Operations. See [background job operations](docs/operations/background-jobs.md) for deployment, retries, manual redrive, module jobs, database-role separation and the one-time cutover. `bun run db:migrate` applies both application and native pg-boss migrations.
-
-Do not run a production workflow until its variables, secrets and payment policy are configured for the new project. Local verification does not provision Azure resources or call a live payment provider.
 
 ## Upstream improvements
 

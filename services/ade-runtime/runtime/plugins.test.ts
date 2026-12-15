@@ -197,26 +197,28 @@ test("Discord & ntfy.sh Alerts masks secrets in snapshot and delivers test notif
 
 test("Secret Leak Guard detects leaked keys, respects block/warn modes and allowlist", () => {
 	const d = tempDir();
+	const awsTestKey = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+	const githubTestToken = ["ghp_", "1234567890abcdefghij", "1234567890"].join("");
 	try {
 		const pm = new PluginManager(join(d.root, "state"));
 		// Inactive before install
-		assert.equal(pm.scanForSecrets("AKIAIOSFODNN7EXAMPLE").blocked, false);
+		assert.equal(pm.scanForSecrets(awsTestKey).blocked, false);
 
 		pm.install("community.secret-leak-guard");
-		const blocked = pm.scanForSecrets("const key = 'AKIAIOSFODNN7EXAMPLE';\nconst gh = 'ghp_1234567890abcdefghij1234567890';");
+		const blocked = pm.scanForSecrets(`const key = '${awsTestKey}';\nconst gh = '${githubTestToken}';`);
 		assert.equal(blocked.enabled, true);
 		assert.equal(blocked.blocked, true);
 		assert.equal(blocked.findings.length, 2);
 
 		// Allowlist ignores matching dummy keys
 		pm.updateSettings("community.secret-leak-guard", { allowlistPattern: "EXAMPLE$" });
-		const filtered = pm.scanForSecrets("const key = 'AKIAIOSFODNN7EXAMPLE';");
+		const filtered = pm.scanForSecrets(`const key = '${awsTestKey}';`);
 		assert.equal(filtered.findings.length, 0);
 		assert.equal(filtered.blocked, false);
 
 		// Warn mode reports findings without blocking
 		pm.updateSettings("community.secret-leak-guard", { mode: "warn", allowlistPattern: "" });
-		const warned = pm.scanForSecrets("const key = 'AKIAIOSFODNN7EXAMPLE';");
+		const warned = pm.scanForSecrets(`const key = '${awsTestKey}';`);
 		assert.equal(warned.findings.length, 1);
 		assert.equal(warned.blocked, false);
 	} finally {

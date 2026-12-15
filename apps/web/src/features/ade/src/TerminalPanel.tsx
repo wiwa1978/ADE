@@ -41,7 +41,7 @@ type TerminalPanelProps = {
 }
 
 function terminalTheme() {
-  const root = getComputedStyle(document.documentElement)
+  const root = getComputedStyle(document.querySelector<HTMLElement>(".ade-theme-scope") ?? document.documentElement)
   const color = (name: string, fallback: string) => {
     const value = root.getPropertyValue(name).trim()
     return value ? `rgb(${value.split(/\s+/).join(", ")})` : fallback

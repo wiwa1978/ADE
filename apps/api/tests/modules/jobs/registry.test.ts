@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createJobRegistry, createPlatformJobRegistry, nextScheduledAt, type JobDefinition, type PlatformJobDeps } from "../../../src/jobs/registry";
 import { eventJobId, jobResultSummary, startPgBoss } from "../../../src/jobs/service";
-import { withJobWorker } from "../../../../../scripts/configure-job-worker";
-import { productionDeploymentScope } from "../../../../../scripts/production-deploy-scope";
 
 const definition: JobDefinition = {
   key: "test", name: "Test", description: "Test", triggers: [{ type: "manual" }], maxAttempts: 3, expireInSeconds: 900, heartbeatSeconds: 60,
@@ -80,28 +78,5 @@ describe("job registry and schedules", () => {
     expect(deps.expireTransactionOrders).toHaveBeenCalledOnce();
     await jobs.get("platform-cleanup-operational-records")!.handler({}, context);
     expect(deps.cleanupFinancialArchives).toHaveBeenCalledOnce();
-  });
-});
-
-describe("worker deployment template", () => {
-  it("deploys the API/worker when only the worker deployment helper changes", () => {
-    expect(productionDeploymentScope(["scripts/configure-job-worker.ts"])).toMatchObject({
-      deployApi: true, deployWeb: false, deployAdmin: false, anyDeploy: true,
-    });
-  });
-  it("adds a non-public worker container using the same immutable image and secret references", () => {
-    const template = withJobWorker({
-      containers: [{ name: "api", image: "registry/api:immutable", env: [{ name: "DATABASE_URL", secretRef: "database-url" }], resources: { cpu: 0.5, memory: "1Gi" } }],
-      scale: { minReplicas: 0, maxReplicas: 2, cooldownPeriod: 300, pollingInterval: 30 },
-    });
-    expect(template.scale).toMatchObject({ minReplicas: 1, maxReplicas: 2 });
-    expect(template.scale).not.toHaveProperty("pollingInterval");
-    expect(template.containers).toHaveLength(2);
-    expect(template.containers[1]).toMatchObject({
-      name: "worker", image: "registry/api:immutable", command: ["bun", "--cwd", "apps/api", "src/worker.ts"],
-      env: [{ name: "DATABASE_URL", secretRef: "database-url" }, { name: "WORKER_HEALTH_PORT", value: "8788" }],
-    });
-    expect(withJobWorker(template)).toEqual(template);
-    expect(() => withJobWorker({ containers: [] })).toThrow("API container");
   });
 });

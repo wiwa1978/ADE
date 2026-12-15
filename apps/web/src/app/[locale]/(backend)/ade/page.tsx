@@ -1,17 +1,14 @@
-import { redirect } from "next/navigation";
+import type { ReactElement } from "react";
+import { notFound, redirect } from "next/navigation";
+import { matchProductRoute, resolveProductRoutes } from "@platform/module-contracts";
+import { productRouteContributions } from "@/composition/product-routes";
 import { getServerSession } from "@/lib/auth-session";
-import { AdeWorkspaceClient } from "@/features/ade/AdeWorkspaceClient";
 
 export default async function AdePage() {
   const session = await getServerSession();
-  if (!session?.user) {
-    redirect("/login");
-  }
+  if (!session?.user) redirect("/login");
 
-  return (
-    <AdeWorkspaceClient
-      userEmail={session.user.email ?? ""}
-      apiBaseUrl={process.env.NEXT_PUBLIC_API_URL ?? ""}
-    />
-  );
+  const route = matchProductRoute(resolveProductRoutes(productRouteContributions), "/ade");
+  if (!route) notFound();
+  return await route.route.render({ params: {}, searchParams: {} }) as ReactElement;
 }

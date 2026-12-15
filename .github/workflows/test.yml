@@ -93,19 +93,19 @@ jobs:
         id: build-scope
         shell: bash
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
             before_sha="$PR_BASE_SHA"
           else
-            before_sha="$(bun scripts/last-production-release.ts)"
+            before_sha="$PUSH_BEFORE_SHA"
           fi
-          if [[ -z "$before_sha" ]] || ! git cat-file -e "${before_sha}^{commit}" 2>/dev/null; then
+          if [[ -z "$before_sha" || "$before_sha" =~ ^0+$ ]] || ! git cat-file -e "${before_sha}^{commit}" 2>/dev/null; then
             before_sha="$(git hash-object -t tree /dev/null)"
           fi
-          git diff --no-renames --name-only "$before_sha" "$GITHUB_SHA" | bun scripts/production-deploy-scope.ts >> "$GITHUB_OUTPUT"
+          git diff --no-renames --name-only "$before_sha" "$GITHUB_SHA" | bun scripts/container-build-scope.ts >> "$GITHUB_OUTPUT"
 
       - name: Run migrations
         run: bun run db:migrate
@@ -131,19 +131,19 @@ jobs:
         run: bun run test:e2e:admin:system
 
       - name: Build and verify api production container
-        if: steps.build-scope.outputs.deploy_api == 'true'
+        if: steps.build-scope.outputs.build_api == 'true'
         run: |
           docker build --file apps/api/Dockerfile --tag "saas-platform-api-ci:${GITHUB_SHA}" .
           bun scripts/verify-container-image.ts "saas-platform-api-ci:${GITHUB_SHA}" api
 
       - name: Build and verify web production container
-        if: steps.build-scope.outputs.deploy_web == 'true'
+        if: steps.build-scope.outputs.build_web == 'true'
         run: |
           docker build --file apps/web/Dockerfile --tag "saas-platform-web-ci:${GITHUB_SHA}" .
           bun scripts/verify-container-image.ts "saas-platform-web-ci:${GITHUB_SHA}" web
 
       - name: Build and verify admin production container
-        if: steps.build-scope.outputs.deploy_admin == 'true'
+        if: steps.build-scope.outputs.build_admin == 'true'
         run: |
           docker build --file apps/admin/Dockerfile --tag "saas-platform-admin-ci:${GITHUB_SHA}" .
           bun scripts/verify-container-image.ts "saas-platform-admin-ci:${GITHUB_SHA}" admin

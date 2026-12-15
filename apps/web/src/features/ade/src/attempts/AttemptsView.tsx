@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { ArrowLeft, Check, GitBranch, Trophy } from "lucide-react"
 import { request } from "../api"
 import { useConfirm } from "../../components/ui/index.ts"
@@ -33,7 +33,10 @@ export function AttemptsView({
 }) {
   const { t } = useI18n()
   const { confirm } = useConfirm()
-  const attempts = sessions.filter(session => session.attemptGroup === group).sort((a, b) => a.label.localeCompare(b.label))
+  const attempts = useMemo(
+    () => sessions.filter(session => session.attemptGroup === group).sort((a, b) => a.label.localeCompare(b.label)),
+    [sessions, group],
+  )
   const { report } = useUsage(attempts.map(item => item.status).join())
   const [details, setDetails] = useState<Record<string, AttemptDetails>>({})
   const [keeping, setKeeping] = useState<string | null>(null)
@@ -53,9 +56,8 @@ export function AttemptsView({
       })
     }
     return () => { cancelled = true }
-    // Refresh when an attempt starts or stops working.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- statusKey captures the attempts that matter
-  }, [statusKey])
+    // Refresh when the session list changes, including attempts starting or stopping.
+  }, [attempts, statusKey])
 
   const keep = async (winner: Conversation) => {
     const others = attempts.filter(item => item.id !== winner.id && !item.archivedAt)

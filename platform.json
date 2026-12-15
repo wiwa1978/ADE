@@ -33,8 +33,6 @@
     ".gitignore",
     ".github/dependency-advisories.json",
     ".github/workflows/**",
-    ".github/scripts/prepare-build-runner.sh",
-    "infra/**",
     "docs/operations/production-recovery.md",
     "billing-configuration.md",
     "billing-operations.md"

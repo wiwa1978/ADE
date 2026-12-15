@@ -166,6 +166,7 @@ export const nl: Record<TranslationKey, string> = {
 
   // --- Settings: Appearance ---
   "settings.appearance.theme": "Thema",
+  "settings.appearance.hostThemeDescription": "ADE volgt het kleurthema van de app. Wijzig dit met de thema-instelling van de app.",
   "settings.appearance.mode": "Modus",
   "settings.appearance.followingSystem": "Volgt je systeem ({resolved}).",
   "settings.appearance.mode.light": "Licht",

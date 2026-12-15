@@ -127,7 +127,14 @@ export function AppearanceSettings({
 
   return (
     <>
-      <SettingsSection title={t("settings.appearance.theme")}>
+      <SettingsSection
+        title={t("settings.appearance.theme")}
+        description={t("settings.appearance.hostThemeDescription")}
+        plain
+      >
+        {null}
+      </SettingsSection>
+      <SettingsSection title={t("settings.appearance.theme")} className="hidden">
         <SettingsRow
           title={t("settings.appearance.mode")}
           description={settings.theme === "system" ? t("settings.appearance.followingSystem", { resolved: resolvedModeLabel }) : undefined}

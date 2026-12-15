@@ -165,6 +165,7 @@ export const en = {
 
   // --- Settings: Appearance ---
   "settings.appearance.theme": "Theme",
+  "settings.appearance.hostThemeDescription": "ADE follows the app's color theme. Change it with the app-wide theme control.",
   "settings.appearance.mode": "Mode",
   "settings.appearance.followingSystem": "Following your system ({resolved}).",
   "settings.appearance.mode.light": "Light",

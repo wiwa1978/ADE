@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   ArrowLeft,
   ArrowRight,
@@ -73,17 +73,12 @@ export function BrowserPanel({
 }) {
   const { t } = useI18n()
   const [mode, setMode] = useState<"cdp" | "iframe">(() => (browserState.available ? "cdp" : "iframe"))
-  const [urlInput, setUrlInput] = useState(() => {
-    if (initialUrl) {
-      const parsed = parseHttpUrl(initialUrl)
-      if (parsed) return parsed.toString()
-    }
-    return browserState.url !== "about:blank" ? browserState.url : "http://localhost:3000"
-  })
-  const [iframeUrl, setIframeUrl] = useState(() => {
-    if (!initialUrl) return ""
-    return validateIframeUrl(initialUrl).url
-  })
+  const [urlDraft, setUrlDraft] = useState<string | null>(null)
+  const urlInput = urlDraft ?? (browserState.url !== "about:blank"
+    ? browserState.url
+    : parseHttpUrl(initialUrl ?? "")?.toString() ?? "http://localhost:3000")
+  const [iframeUrlDraft, setIframeUrlDraft] = useState<string | null>(null)
+  const iframeUrl = iframeUrlDraft ?? (initialUrl ? validateIframeUrl(initialUrl).url : "")
   const [iframeNonce, setIframeNonce] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(() => {
@@ -95,12 +90,6 @@ export function BrowserPanel({
   const stageRef = useRef<HTMLDivElement>(null)
   const lastSentSizeRef = useRef<{ width: number; height: number } | null>(null)
   const didAutoNavigate = useRef(false)
-
-  useEffect(() => {
-    if (browserState.url && browserState.url !== "about:blank") {
-      setUrlInput(browserState.url)
-    }
-  }, [browserState.url])
 
   // Auto-fit Chrome CDP viewport to the exact Browser panel width & height in desktop mode
   useEffect(() => {
@@ -135,30 +124,9 @@ export function BrowserPanel({
     }
   }, [mode, browserState.running, browserState.viewport.preset, onStateChange])
 
-  useEffect(() => {
-    if (initialUrl && !didAutoNavigate.current) {
-      didAutoNavigate.current = true
-      const parsed = parseHttpUrl(initialUrl)
-      if (!parsed) {
-        setError(t("pnlx.browser.errInvalidUrl"))
-        return
-      }
-      const normalized = parsed.toString()
-      setUrlInput(normalized)
-      if (mode === "cdp" && browserState.available) {
-        void navigateCdp(normalized)
-      } else {
-        const checked = validateIframeUrl(normalized)
-        setError(checked.errorKey ? t(checked.errorKey) : "")
-        setIframeUrl(checked.url)
-      }
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialUrl])
+  const normalizeUrl = useCallback((raw: string) => parseHttpUrl(raw)?.toString() ?? "", [])
 
-  const normalizeUrl = (raw: string) => parseHttpUrl(raw)?.toString() ?? ""
-
-  const navigateCdp = async (target: string) => {
+  const navigateCdp = useCallback(async (target: string) => {
     const normalized = normalizeUrl(target)
     if (!normalized) {
       setError(t("pnlx.browser.errInvalidUrl"))
@@ -169,12 +137,23 @@ export function BrowserPanel({
     try {
       const next = await requestJson<BrowserState>("/api/browser/navigate", "POST", { url: normalized })
       onStateChange(next)
+      setUrlDraft(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : t("pnlx.browser.errNavigate"))
     } finally {
       setBusy(false)
     }
-  }
+  }, [normalizeUrl, onStateChange, t])
+
+  useEffect(() => {
+    if (!initialUrl || mode !== "cdp" || !browserState.available || didAutoNavigate.current) return
+    const normalized = normalizeUrl(initialUrl)
+    if (!normalized) return
+    didAutoNavigate.current = true
+    void requestJson<BrowserState>("/api/browser/navigate", "POST", { url: normalized })
+      .then(onStateChange)
+      .catch(() => undefined)
+  }, [initialUrl, mode, browserState.available, normalizeUrl, onStateChange])
 
   const handleGo = async (target = urlInput) => {
     const normalized = normalizeUrl(target)
@@ -182,11 +161,11 @@ export function BrowserPanel({
       setError(t("pnlx.browser.errInvalidUrl"))
       return
     }
-    setUrlInput(normalized)
+    setUrlDraft(normalized)
     if (mode === "iframe") {
       const checked = validateIframeUrl(normalized)
       setError(checked.errorKey ? t(checked.errorKey) : "")
-      setIframeUrl(checked.url)
+      setIframeUrlDraft(checked.url)
       if (checked.url) setIframeNonce(n => n + 1)
       return
     }
@@ -290,7 +269,7 @@ export function BrowserPanel({
               if (mode === "iframe") {
                 const checked = validateIframeUrl(iframeUrl || urlInput)
                 setError(checked.errorKey ? t(checked.errorKey) : "")
-                setIframeUrl(checked.url)
+                setIframeUrlDraft(checked.url)
                 if (checked.url) setIframeNonce(n => n + 1)
               } else {
                 void runAction("/api/browser/reload")
@@ -315,7 +294,7 @@ export function BrowserPanel({
             className="ade-browser-url-input"
             value={urlInput}
             placeholder={t("pnlx.browser.urlPlaceholder")}
-            onChange={e => setUrlInput(e.target.value)}
+            onChange={e => setUrlDraft(e.target.value)}
           />
           <button type="submit" className="ade-chip-btn">{t("pnlx.browser.go")}</button>
         </form>

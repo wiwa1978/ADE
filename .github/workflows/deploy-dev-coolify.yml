@@ -123,9 +123,10 @@ jobs:
           for attempt in {1..18}; do
             healthy=true
             for url in "${DEV_PUBLIC_WEB_URL%/}/en/login" "${DEV_PUBLIC_ADMIN_URL%/}/en/login" "${DEV_PUBLIC_API_URL%/}/ready"; do
-              status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "${url}" || true)"
-              if [[ "${status}" != "200" ]]; then
-                echo "${url}: HTTP ${status}"
+              response="$(curl -sS -o /dev/null -w '%{http_code}\t%{redirect_url}' --max-time 10 "${url}" || true)"
+              read -r status redirect_url <<< "${response}"
+              if [[ "${status}" != "200" && ! ("${status}" == "302" && "${redirect_url}" == https://wymedia.cloudflareaccess.com/cdn-cgi/access/login/*) ]]; then
+                echo "${url}: HTTP ${status} (unhealthy or unexpected redirect)"
                 healthy=false
               fi
             done

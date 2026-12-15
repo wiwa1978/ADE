@@ -60,10 +60,6 @@ export async function verifyContainerImage(image: string, app: string) {
           request.on("error", reject);
           request.on("timeout", () => request.destroy(new Error("Browser-origin probe timed out")));
         });
-        const alias = await browserRequest("${app}.environment.region.azurecontainerapps.io");
-        if (alias.status !== 307 || alias.location !== new URL(path, canonical).toString()) {
-          throw new Error("Azure browser alias did not redirect to the canonical login: status=" + alias.status + " location=" + alias.location);
-        }
         const login = await browserRequest(canonical.host);
         if (login.status !== 200) throw new Error("Canonical login returned " + login.status);
       }

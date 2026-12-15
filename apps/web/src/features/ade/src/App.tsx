@@ -44,8 +44,16 @@ function readLastView(): LastView {
   }
 }
 
-export default function App() {
-  const settingsHook = useSettings()
+type HostTheme = "light" | "dark"
+
+export default function App({
+  hostTheme,
+  onThemeChange,
+}: {
+  hostTheme: HostTheme
+  onThemeChange: (theme: HostTheme) => void
+}) {
+  const settingsHook = useSettings(hostTheme)
   return (
     <I18nProvider
       language={settingsHook.settings.language}
@@ -56,14 +64,14 @@ export default function App() {
     >
       <ConfirmProvider>
         <EventStreamProvider>
-          <AppInner settingsHook={settingsHook} />
+          <AppInner settingsHook={settingsHook} onThemeChange={onThemeChange} />
         </EventStreamProvider>
       </ConfirmProvider>
     </I18nProvider>
   )
 }
 
-function AppInner({ settingsHook }: { settingsHook: ReturnType<typeof useSettings> }) {
+function AppInner({ settingsHook, onThemeChange }: { settingsHook: ReturnType<typeof useSettings>; onThemeChange: (theme: HostTheme) => void }) {
   const { t } = useI18n()
   const [lastView] = useState(readLastView)
   const { settings, error: settingsError, resolved, update } = settingsHook
@@ -283,7 +291,7 @@ function AppInner({ settingsHook }: { settingsHook: ReturnType<typeof useSetting
     onTogglePin: sess.togglePin,
     onNewSession: () => { setNewSessionOpen(true); setScreen("work") },
     onNewChat: () => void sess.createChatThread("coding"),
-    onToggleTheme: next => update({ theme: next }),
+    onToggleTheme: onThemeChange,
     onRunSlashCommand: cmd => {
       setNewSessionOpen(false)
       setScreen("work")
@@ -444,10 +452,9 @@ function AppInner({ settingsHook }: { settingsHook: ReturnType<typeof useSetting
     previousScreen.current = screen
     setScreen("settings")
   }, [screen])
-  const handleOpenMobilePairing = useMemo(
-    () => (mobileSession?.mobileBridge ? undefined : () => openSettingsSection("mobile", false)),
-    [mobileSession?.mobileBridge, openSettingsSection],
-  )
+  const handleOpenMobilePairing = useCallback(() => {
+    if (!mobileSession?.mobileBridge) openSettingsSection("mobile", false)
+  }, [mobileSession?.mobileBridge, openSettingsSection])
   const handleOpenEnvPalette = useCallback(() => setEnvPaletteOpen(true), [])
 
   if (mobileSession?.mobileBridge && !mobileSession.paired) {
@@ -475,7 +482,7 @@ function AppInner({ settingsHook }: { settingsHook: ReturnType<typeof useSetting
           runtimeOnline={Boolean(model.runtime?.online)}
           sseConnected={stream.sseConnected}
           resolvedTheme={resolved}
-          onToggleTheme={() => update({ theme: resolved === "dark" ? "light" : "dark" })}
+          onToggleTheme={() => onThemeChange(resolved === "dark" ? "light" : "dark")}
           sessions={sess.sessions}
           activeSession={sess.activeSession}
           projects={visibleProjects}

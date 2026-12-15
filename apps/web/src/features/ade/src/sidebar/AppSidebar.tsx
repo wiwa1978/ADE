@@ -296,7 +296,7 @@ function RailButton({ tip, label, description, shortcut, status, active = false,
       onFocus={event => show(event.currentTarget)}
       onBlur={() => tip(null)}
       aria-label={ariaLabel ?? label}
-      aria-description={description}
+      title={description}
       aria-pressed={active}
       data-shortcut={shortcut || undefined}
     >
