@@ -126,7 +126,7 @@ export const AppSidebar = memo(function AppSidebar(props: AppSidebarProps) {
   // The activity bar on the far left: always there. App places at the top, the open session's tools
   // (each opens in the side panel, again to hide it) in the middle, Settings at the bottom.
   const rail = (
-    <nav className={`ade-activity-bar ${props.hosted ? "is-hosted" : ""}`} aria-label={t("sidebar.activityBarAria")}>
+    <nav className="ade-activity-bar" aria-label={t("sidebar.activityBarAria")}>
       {!props.hosted ? (
         <RailButton tip={setTip} label={sidebarOpen ? t("sidebar.hideSidebar") : t("sidebar.showSidebar")} description={t("sidebar.sidebarDesc")} active={sidebarOpen} onClick={() => setSidebarOpen(open => !open)} ariaLabel={sidebarOpen ? t("sidebar.hideSidebar") : t("sidebar.expandSidebar")}>
           <PanelLeft className="size-[18px]" />
@@ -220,7 +220,7 @@ export const AppSidebar = memo(function AppSidebar(props: AppSidebarProps) {
       {rail}
       {!props.hosted ? <div className="ade-mobile-sidebar-backdrop" aria-hidden="true" onClick={() => setSidebarOpen(false)} /> : null}
       <Sidebar
-        width={props.hosted ? "100%" : sidebarWidth}
+        width={props.hosted ? undefined : sidebarWidth}
         selection={props.selection}
         projects={props.visibleProjects}
         sessionsByProject={sessionsByProject}

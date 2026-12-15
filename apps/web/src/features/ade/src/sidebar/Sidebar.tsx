@@ -27,7 +27,7 @@ type ContextTarget =
   | { kind: "project"; project: Project; x: number; y: number }
 
 export type SidebarProps = {
-  width: number | string
+  width?: number
   selection: SidebarSelection
   projects: Project[]
   sessionsByProject: Record<string, Conversation[]>
@@ -190,7 +190,7 @@ export function Sidebar(props: SidebarProps) {
   }, [allCodingSessions, filterCtx, prefs.groupBy, prefs.projectFilter, props.inbox, t])
 
   return (
-    <aside className={`ade-sidebar ${prefs.compact ? "is-compact" : ""}`} style={{ width: typeof props.width === "number" ? `${props.width}px` : props.width }} aria-label={t("sidebar.workspaceNavAria")}>
+    <aside className={`ade-sidebar ${prefs.compact ? "is-compact" : ""}`} style={{ width: props.width }} aria-label={t("sidebar.workspaceNavAria")}>
       <div className="ade-sidebar-top">
         <div className="ade-brand-row">
           <div className="ade-brand-badge">A</div>

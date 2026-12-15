@@ -59,13 +59,12 @@
 
 /* Standalone ADE layout and the host-app sidebar integration. */
 .ade-sidebar-standalone { display: contents; }
-.ade-sidebar-hosted { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; width: 100%; height: 100%; overflow: hidden; }
-.ade-sidebar-hosted .ade-activity-bar.is-hosted { display: flex; flex: none; flex-direction: row; align-items: center; gap: 2px; width: 100%; height: 38px; padding: 3px 8px; border-right: 0; border-bottom: 1px solid rgb(var(--border)); overflow-x: auto; overflow-y: hidden; }
-.ade-sidebar-hosted .ade-activity-bar.is-hosted .ade-activity-sep { width: 1px; height: 20px; margin: 0 3px; }
-.ade-sidebar-hosted .ade-activity-bar.is-hosted .mt-auto { margin: 0 0 0 auto; }
-.ade-sidebar-hosted .ade-sidebar { flex: 1; width: 100% !important; height: auto; min-height: 0; border-right: 0; }
+.ade-sidebar-hosted { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.ade-sidebar-hosted .ade-sidebar { flex: 1; min-height: 0; border-right: 0; }
 .ade-sidebar-hosted .ade-sidebar-top { display: none; }
 .ade-sidebar-hosted .ade-sidebar-scroll { padding-top: 8px; }
+[data-slot="sidebar"][data-collapsible="icon"] .ade-sidebar-hosted .ade-sidebar { display: none; }
+[data-slot="sidebar"][data-collapsible="icon"] .ade-sidebar-hosted .ade-activity-bar { width: 100%; border-right: 0; }
 
 /* ADE's workspace sidebar */
 .ade-sidebar {
@@ -4593,7 +4592,7 @@
     background: rgb(0 0 0 / 0.52);
     z-index: 44;
   }
-  .ade-sidebar {
+  .ade-sidebar-standalone > .ade-sidebar {
     position: fixed;
     top: 0;
     bottom: 0;

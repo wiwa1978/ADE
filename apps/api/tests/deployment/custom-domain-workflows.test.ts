@@ -89,4 +89,10 @@ describe("Coolify development deployment", () => {
     expect(compose.match(/^\s+INTERNAL_API_URL: http:\/\/api:8787$/gm)).toHaveLength(2);
     expect(compose).toContain('command: ["bun", "--cwd", "apps/api", "src/worker.ts"]');
   });
+
+  it("allows the canonical web origin through the proxied ADE runtime's mutation guard", () => {
+    const compose = readFileSync(join(process.cwd(), "../../docker-compose.coolify.yml"), "utf8");
+    const runtime = compose.split("\n  ade-runtime:\n")[1]?.split("\nvolumes:")[0];
+    expect(runtime).toContain("ADE_EXTRA_ORIGINS: ${APP_URL}");
+  });
 });

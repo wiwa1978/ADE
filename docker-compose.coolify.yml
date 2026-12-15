@@ -129,6 +129,7 @@ services:
       ADE_RUNTIME_HOST: 0.0.0.0
       ADE_RUNTIME_PORT: "4319"
       ADE_TRUST_PROXY: "true"
+      ADE_EXTRA_ORIGINS: ${APP_URL}
       ADE_STATE_DIR: /data/ade-state
       ADE_PROVIDER: ${ADE_PROVIDER:-}
       ADE_MODEL: ${ADE_MODEL:-}

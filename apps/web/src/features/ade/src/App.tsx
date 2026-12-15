@@ -54,7 +54,7 @@ export default function App({
 }: {
   hostTheme: HostTheme
   onThemeChange: (theme: HostTheme) => void
-  sidebarTarget: HTMLElement | null
+  sidebarTarget?: HTMLElement | null
 }) {
   const settingsHook = useSettings(hostTheme)
   return (
@@ -74,7 +74,7 @@ export default function App({
   )
 }
 
-function AppInner({ settingsHook, onThemeChange, sidebarTarget }: { settingsHook: ReturnType<typeof useSettings>; onThemeChange: (theme: HostTheme) => void; sidebarTarget: HTMLElement | null }) {
+function AppInner({ settingsHook, onThemeChange, sidebarTarget }: { settingsHook: ReturnType<typeof useSettings>; onThemeChange: (theme: HostTheme) => void; sidebarTarget?: HTMLElement | null }) {
   const { t } = useI18n()
   const [lastView] = useState(readLastView)
   const { settings, error: settingsError, resolved, update } = settingsHook
@@ -537,7 +537,7 @@ function AppInner({ settingsHook, onThemeChange, sidebarTarget }: { settingsHook
 
   const sidebarContent = (
     <AppSidebar
-      hosted={Boolean(sidebarTarget)}
+      hosted={sidebarTarget !== undefined}
       selection={sidebarSelection}
       expandedProjects={expandedProjects}
       visibleProjects={visibleProjects}
@@ -594,7 +594,7 @@ function AppInner({ settingsHook, onThemeChange, sidebarTarget }: { settingsHook
       {/* In the host app, the ADE project/chat navigation lives in the shared dashboard sidebar. */}
       {sidebarTarget
         ? createPortal(sidebarContent, sidebarTarget)
-        : screen === "settings" ? null : sidebarContent}
+        : sidebarTarget === undefined && screen !== "settings" ? sidebarContent : null}
 
       <AppMainColumn
         screen={screen}
