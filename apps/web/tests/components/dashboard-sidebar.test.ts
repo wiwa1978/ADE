@@ -12,7 +12,8 @@ function classNames(element: { props: { className?: string } }) {
 
 describe("DashboardSidebar", () => {
   it("uses document scrolling instead of a nested viewport scroller", () => {
-    const shell = DashboardSidebar({ children: "content" }) as ReactElement<{ children: ReactNode[] }>;
+    const host = DashboardSidebar({ children: "content" }) as ReactElement<{ children: ReactElement<{ children: ReactNode[] }> }>;
+    const shell = host.props.children;
     const inset = shell.props.children[1] as ReactElement<{ children: ReactNode[]; className?: string }>;
     const content = inset.props.children[1] as ReactElement<{ className?: string }>;
 

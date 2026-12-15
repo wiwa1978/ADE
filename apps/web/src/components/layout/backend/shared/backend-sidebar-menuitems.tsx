@@ -19,10 +19,12 @@ export default function BackendSidebarMenuItems() {
   // Remove the locale prefix (e.g., /en, /fr, /nl) from the path
   const normalizedPath = stripLocaleFromPath(path);
 
-  const items: DashboardNavItemWithActive[] = navItems.map((item) => ({
-    ...item,
-    active: [item.url, ...(item.activePaths ?? [])].some((prefix) => normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`)),
-  }));
+  const items: DashboardNavItemWithActive[] = navItems
+    .filter(item => !(item.url === "/ade" && normalizedPath === "/ade"))
+    .map((item) => ({
+      ...item,
+      active: [item.url, ...(item.activePaths ?? [])].some((prefix) => normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`)),
+    }));
 
 
   const handleMenuClick = () => {

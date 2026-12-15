@@ -13,6 +13,7 @@ import { setViewMode, useViewMode } from "../view-mode"
 import { useI18n } from "../i18n/I18nContext"
 
 type AppSidebarProps = {
+  hosted?: boolean
   selection: SidebarSelection
   expandedProjects: string[]
   visibleProjects: Project[]
@@ -125,10 +126,12 @@ export const AppSidebar = memo(function AppSidebar(props: AppSidebarProps) {
   // The activity bar on the far left: always there. App places at the top, the open session's tools
   // (each opens in the side panel, again to hide it) in the middle, Settings at the bottom.
   const rail = (
-    <nav className="ade-activity-bar" aria-label={t("sidebar.activityBarAria")}>
-      <RailButton tip={setTip} label={sidebarOpen ? t("sidebar.hideSidebar") : t("sidebar.showSidebar")} description={t("sidebar.sidebarDesc")} active={sidebarOpen} onClick={() => setSidebarOpen(open => !open)} ariaLabel={sidebarOpen ? t("sidebar.hideSidebar") : t("sidebar.expandSidebar")}>
-        <PanelLeft className="size-[18px]" />
-      </RailButton>
+    <nav className={`ade-activity-bar ${props.hosted ? "is-hosted" : ""}`} aria-label={t("sidebar.activityBarAria")}>
+      {!props.hosted ? (
+        <RailButton tip={setTip} label={sidebarOpen ? t("sidebar.hideSidebar") : t("sidebar.showSidebar")} description={t("sidebar.sidebarDesc")} active={sidebarOpen} onClick={() => setSidebarOpen(open => !open)} ariaLabel={sidebarOpen ? t("sidebar.hideSidebar") : t("sidebar.expandSidebar")}>
+          <PanelLeft className="size-[18px]" />
+        </RailButton>
+      ) : null}
       <RailButton tip={setTip} label={t("sidebar.search")} description={t("sidebar.searchDesc")} shortcut={searchBadge} onClick={props.onOpenCommandCenter}>
         <Search className="size-[18px]" />
       </RailButton>
@@ -210,14 +213,14 @@ export const AppSidebar = memo(function AppSidebar(props: AppSidebarProps) {
     }
   }
 
-  if (!sidebarOpen) return rail
+  if (!props.hosted && !sidebarOpen) return rail
 
   return (
-    <>
+    <div className={props.hosted ? "ade-sidebar-hosted" : "ade-sidebar-standalone"}>
       {rail}
-      <div className="ade-mobile-sidebar-backdrop" aria-hidden="true" onClick={() => setSidebarOpen(false)} />
+      {!props.hosted ? <div className="ade-mobile-sidebar-backdrop" aria-hidden="true" onClick={() => setSidebarOpen(false)} /> : null}
       <Sidebar
-        width={sidebarWidth}
+        width={props.hosted ? "100%" : sidebarWidth}
         selection={props.selection}
         projects={props.visibleProjects}
         sessionsByProject={sessionsByProject}
@@ -258,12 +261,14 @@ export const AppSidebar = memo(function AppSidebar(props: AppSidebarProps) {
         onOpenSettings={() => { closeIfMobile(); props.onOpenSettings() }}
         onOpenEnvironments={() => { closeIfMobile(); props.onOpenEnvironmentPalette() }}
       />
-      <div
-        className="ade-split-divider"
-        onPointerDown={() => { sidebarDragging.current = true }}
-        title={t("sidebar.resizeTitle")}
-      />
-    </>
+      {!props.hosted ? (
+        <div
+          className="ade-split-divider"
+          onPointerDown={() => { sidebarDragging.current = true }}
+          title={t("sidebar.resizeTitle")}
+        />
+      ) : null}
+    </div>
   )
 })
 

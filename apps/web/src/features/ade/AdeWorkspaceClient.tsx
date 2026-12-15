@@ -1,9 +1,15 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { useTheme } from "@/components/providers/theme-provider";
+import { useAdeSidebarHost } from "@/components/providers/ade-sidebar-host";
 import { setCaptainEndpoint } from "./src/api";
-import AdeApp from "./src/App";
+
+const AdeApp = dynamic(() => import("./src/App"), {
+  ssr: false,
+  loading: () => <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading ADE Workspace...</div>,
+});
 import "./src/ade.css";
 
 type AdeWorkspaceClientProps = {
@@ -37,7 +43,7 @@ function asRgbChannels(context: CanvasRenderingContext2D, color: string) {
   return `${red} ${green} ${blue}`;
 }
 
-function AdeThemeScope({ children }: { children: ReactNode }) {
+function AdeThemeScope({ children, additionalTarget }: { children: ReactNode; additionalTarget: HTMLElement | null }) {
   const scopeRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -53,7 +59,10 @@ function AdeThemeScope({ children }: { children: ReactNode }) {
       for (const [adeToken, appToken] of ADE_THEME_TOKENS) {
         const color = appTokens.getPropertyValue(appToken).trim();
         const channels = color ? asRgbChannels(context, color) : null;
-        if (channels) scope.style.setProperty(adeToken, channels);
+        if (channels) {
+          scope.style.setProperty(adeToken, channels);
+          additionalTarget?.style.setProperty(adeToken, channels);
+        }
       }
     };
 
@@ -61,13 +70,14 @@ function AdeThemeScope({ children }: { children: ReactNode }) {
     const observer = new MutationObserver(synchronizeTheme);
     observer.observe(root, { attributes: true, attributeFilter: ["class", "style"] });
     return () => observer.disconnect();
-  }, []);
+  }, [additionalTarget]);
 
   return <div ref={scopeRef} className="ade-theme-scope h-full w-full" data-accent="on">{children}</div>;
 }
 
 export function AdeWorkspaceClient({ apiBaseUrl }: AdeWorkspaceClientProps) {
   const { resolvedTheme, setTheme } = useTheme();
+  const { target: sidebarTarget } = useAdeSidebarHost();
   const hostTheme = resolvedTheme === "light" ? "light" : "dark";
 
   useLayoutEffect(() => {
@@ -81,8 +91,8 @@ export function AdeWorkspaceClient({ apiBaseUrl }: AdeWorkspaceClientProps) {
 
   return (
     <div className="h-[calc(100vh-4rem)] w-full overflow-hidden">
-      <AdeThemeScope>
-        <AdeApp hostTheme={hostTheme} onThemeChange={setTheme} />
+      <AdeThemeScope additionalTarget={sidebarTarget}>
+        <AdeApp hostTheme={hostTheme} sidebarTarget={sidebarTarget} onThemeChange={setTheme} />
       </AdeThemeScope>
     </div>
   );

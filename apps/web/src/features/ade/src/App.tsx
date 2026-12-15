@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import type {
   GitHubIssue, Conversation, Screen, SessionArtifact, WorkspaceTab } from "./app-types"
 import type { SettingsCategory } from "./SettingsView"
@@ -49,9 +50,11 @@ type HostTheme = "light" | "dark"
 export default function App({
   hostTheme,
   onThemeChange,
+  sidebarTarget,
 }: {
   hostTheme: HostTheme
   onThemeChange: (theme: HostTheme) => void
+  sidebarTarget: HTMLElement | null
 }) {
   const settingsHook = useSettings(hostTheme)
   return (
@@ -64,14 +67,14 @@ export default function App({
     >
       <ConfirmProvider>
         <EventStreamProvider>
-          <AppInner settingsHook={settingsHook} onThemeChange={onThemeChange} />
+          <AppInner settingsHook={settingsHook} onThemeChange={onThemeChange} sidebarTarget={sidebarTarget} />
         </EventStreamProvider>
       </ConfirmProvider>
     </I18nProvider>
   )
 }
 
-function AppInner({ settingsHook, onThemeChange }: { settingsHook: ReturnType<typeof useSettings>; onThemeChange: (theme: HostTheme) => void }) {
+function AppInner({ settingsHook, onThemeChange, sidebarTarget }: { settingsHook: ReturnType<typeof useSettings>; onThemeChange: (theme: HostTheme) => void; sidebarTarget: HTMLElement | null }) {
   const { t } = useI18n()
   const [lastView] = useState(readLastView)
   const { settings, error: settingsError, resolved, update } = settingsHook
@@ -532,6 +535,54 @@ function AppInner({ settingsHook, onThemeChange }: { settingsHook: ReturnType<ty
     )
   }
 
+  const sidebarContent = (
+    <AppSidebar
+      hosted={Boolean(sidebarTarget)}
+      selection={sidebarSelection}
+      expandedProjects={expandedProjects}
+      visibleProjects={visibleProjects}
+      codingTasks={codingTasks}
+      ungroupedTasks={ungroupedTasks}
+      chats={sidebarChats}
+      archivedProjects={archivedProjects}
+      archivedSessions={archivedSessions}
+      archivedIds={sess.archivedIds}
+      pinnedIds={sess.pinnedIds}
+      unreadIds={sess.unreadIds}
+      inbox={inbox.entries}
+      inboxCount={inboxCount}
+      runtime={model.runtime}
+      activeEnvironmentName={env.activeEnvironmentName}
+      sseConnected={stream.sseConnected}
+      keybindings={keybindings}
+      renamingId={renamingId}
+      renameText={renameText}
+      onChangeRenameText={setRenameText}
+      onCancelRename={handleCancelRename}
+      onSubmitRename={handleSubmitRename}
+      onOpenNewSession={handleOpenNewSession}
+      onOpenCreateWorktree={handleOpenCreateWorktree}
+      onOpenCommandCenter={handleOpenCommandCenter}
+      onOpenInbox={handleOpenInbox}
+      onOpenObservatory={plugins.isModuleEnabled("observatory") ? handleOpenObservatory : undefined}
+      onOpenMarketplace={handleOpenMarketplace}
+      onOpenAddProject={handleOpenAddProject}
+      onMarkAllRead={handleMarkAllRead}
+      onClearCompleted={handleClearCompleted}
+      onOpenProject={handleOpenProjectSidebar}
+      onToggleExpandProject={handleToggleExpandProject}
+      onOpenSession={openSession}
+      onCreateChatThread={handleCreateChatThread}
+      onToggleArchive={handleToggleArchive}
+      onOpenContextMenu={setContextMenu}
+      onOpenSettings={handleOpenSettings}
+      onOpenUsageSettings={plugins.isModuleEnabled("usage-bar") ? () => openSettingsSection("usage") : undefined}
+      monthlyBudget={settings.monthlyBudget}
+      onOpenMobilePairing={plugins.isModuleEnabled("mobile") ? handleOpenMobilePairing : undefined}
+      onOpenEnvironmentPalette={handleOpenEnvPalette}
+    />
+  )
+
   return (
     <div className="ade-app-shell">
       {mobileSession?.mobileBridge && mobileSession.paired && urlFlags.paired && !pairedToastDismissed ? (
@@ -540,53 +591,10 @@ function AppInner({ settingsHook, onThemeChange }: { settingsHook: ReturnType<ty
           <button type="button" className="ade-chip-btn" onClick={() => setPairedToastDismissed(true)}>{t("wsx.app.done")}</button>
         </div>
       ) : null}
-      {/* Settings take over the window (they have their own navigation and a Back button). */}
-      {screen === "settings" ? null : (
-        <AppSidebar
-          selection={sidebarSelection}
-          expandedProjects={expandedProjects}
-          visibleProjects={visibleProjects}
-          codingTasks={codingTasks}
-          ungroupedTasks={ungroupedTasks}
-          chats={sidebarChats}
-          archivedProjects={archivedProjects}
-          archivedSessions={archivedSessions}
-          archivedIds={sess.archivedIds}
-          pinnedIds={sess.pinnedIds}
-          unreadIds={sess.unreadIds}
-          inbox={inbox.entries}
-          inboxCount={inboxCount}
-          runtime={model.runtime}
-          activeEnvironmentName={env.activeEnvironmentName}
-          sseConnected={stream.sseConnected}
-          keybindings={keybindings}
-          renamingId={renamingId}
-          renameText={renameText}
-          onChangeRenameText={setRenameText}
-          onCancelRename={handleCancelRename}
-          onSubmitRename={handleSubmitRename}
-          onOpenNewSession={handleOpenNewSession}
-          onOpenCreateWorktree={handleOpenCreateWorktree}
-          onOpenCommandCenter={handleOpenCommandCenter}
-          onOpenInbox={handleOpenInbox}
-          onOpenObservatory={plugins.isModuleEnabled("observatory") ? handleOpenObservatory : undefined}
-          onOpenMarketplace={handleOpenMarketplace}
-          onOpenAddProject={handleOpenAddProject}
-          onMarkAllRead={handleMarkAllRead}
-          onClearCompleted={handleClearCompleted}
-          onOpenProject={handleOpenProjectSidebar}
-          onToggleExpandProject={handleToggleExpandProject}
-          onOpenSession={openSession}
-          onCreateChatThread={handleCreateChatThread}
-          onToggleArchive={handleToggleArchive}
-          onOpenContextMenu={setContextMenu}
-          onOpenSettings={handleOpenSettings}
-          onOpenUsageSettings={plugins.isModuleEnabled("usage-bar") ? () => openSettingsSection("usage") : undefined}
-          monthlyBudget={settings.monthlyBudget}
-          onOpenMobilePairing={plugins.isModuleEnabled("mobile") ? handleOpenMobilePairing : undefined}
-          onOpenEnvironmentPalette={handleOpenEnvPalette}
-        />
-      )}
+      {/* In the host app, the ADE project/chat navigation lives in the shared dashboard sidebar. */}
+      {sidebarTarget
+        ? createPortal(sidebarContent, sidebarTarget)
+        : screen === "settings" ? null : sidebarContent}
 
       <AppMainColumn
         screen={screen}
